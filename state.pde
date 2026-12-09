@@ -6,6 +6,7 @@ class State {
   float brakePedal = 0;
   boolean isGasPressed = false;
   boolean isBrakePressed = false;
+  boolean isReverseGear = false;
 
   // Animasi Roda & Terrain Lurus
   float wheelAngle = 0;

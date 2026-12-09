@@ -2,9 +2,13 @@
 class Geometry {
   PShape carBody;
   PShape carModel;
+  PShape carBodyModel;
+  PShape[] wheelModels = new PShape[4];
+  PVector[] wheelPivots = new PVector[4];
   PShape wheel;
   PShape roadSegment;
   PShape roadModel;
+
   PShape treeTrunk;
   PShape treeCrown;
   PShape celestialBody;
@@ -61,9 +65,22 @@ class Geometry {
     celestialBody = createShape(SPHERE, 28);
     celestialBody.setStroke(false);
 
-    carModel = loadShape("Terrain/mobil_AE68.obj");
-    if (carModel != null) {
-      carModel = bakeObjColors(carModel, true);
+    PShape rawCar = loadShape("Terrain/mobil_AE68.obj");
+    if (rawCar != null) {
+      PShape bodyPart = rawCar.getChild("Cube");
+      if (bodyPart != null) {
+        carBodyModel = bakeObjColors(bodyPart, true); // Smooth normals untuk bodi mobil
+      } else {
+        carBodyModel = bakeObjColors(rawCar, true);
+      }
+      String[] wheelNames = {"Circle.001", "Circle.002", "Circle.003", "Circle.004"};
+      for (int i = 0; i < wheelNames.length; i++) {
+        PShape wheelPart = rawCar.getChild(wheelNames[i]);
+        if (wheelPart != null) {
+          wheelModels[i] = bakeObjColors(wheelPart, false);
+          wheelPivots[i] = computeShapeCenter(wheelModels[i]);
+        }
+      }
     }
 
     roadModel = loadShape("Terrain/Jalan_Warna.obj");
@@ -215,6 +232,32 @@ class Geometry {
       emitVertex(node, merged, t, normalMap);
       emitVertex(node, merged, t + 1, normalMap);
     }
+  }
+
+  PVector computeShapeCenter(PShape s) {
+    if (s == null || s.getVertexCount() == 0) {
+      return new PVector(0, 0, 0);
+    }
+
+    float minX = Float.MAX_VALUE, maxX = -Float.MAX_VALUE;
+    float minY = Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+    float minZ = Float.MAX_VALUE, maxZ = -Float.MAX_VALUE;
+
+    for (int i = 0; i < s.getVertexCount(); i++) {
+      PVector v = s.getVertex(i);
+      if (v.x < minX) minX = v.x;
+      if (v.x > maxX) maxX = v.x;
+      if (v.y < minY) minY = v.y;
+      if (v.y > maxY) maxY = v.y;
+      if (v.z < minZ) minZ = v.z;
+      if (v.z > maxZ) maxZ = v.z;
+    }
+
+    return new PVector(
+      (minX + maxX) * 0.5,
+      (minY + maxY) * 0.5,
+      (minZ + maxZ) * 0.5
+    );
   }
 
   void emitVertex(PShape src, PShape dst, int idx, HashMap<String, PVector> normalMap) {
@@ -442,16 +485,38 @@ class Geometry {
   }
 
   void renderCar(State s) {
-    renderCarTo(g);
+    renderCarTo(g, s);
   }
 
   void renderCarTo(PGraphics pg) {
-    if (carModel == null) return;
+    renderCarTo(pg, null);
+  }
+
+  void renderCarTo(PGraphics pg, State s) {
+    if (carBodyModel == null) return;
+
     pg.pushMatrix();
     pg.translate(-2.9174 * CAR_SCALE, 1.5014 * CAR_SCALE, -0.0955 * CAR_SCALE);
     pg.rotateZ(PI);
     pg.scale(CAR_SCALE);
-    pg.shape(carModel);
+
+    // 1. Gambar bodi mobil
+    pg.shape(carBodyModel);
+
+    // 2. Gambar dan putar ke-4 roda pada porosnya masing-masing
+    float angle = (s != null) ? s.wheelAngle : 0;
+    for (int i = 0; i < wheelModels.length; i++) {
+      if (wheelModels[i] == null || wheelPivots[i] == null) continue;
+      PVector pivot = wheelPivots[i];
+
+      pg.pushMatrix();
+      pg.translate(pivot.x, pivot.y, pivot.z);
+      pg.rotateX(angle);
+      pg.translate(-pivot.x, -pivot.y, -pivot.z);
+      pg.shape(wheelModels[i]);
+      pg.popMatrix();
+    }
+
     pg.popMatrix();
   }
 }
