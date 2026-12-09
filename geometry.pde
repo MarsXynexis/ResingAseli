@@ -42,10 +42,9 @@ class Geometry {
     celestialBody = createShape(SPHERE, 28);
 
     carModel = loadShape("Terrain/mobil_AE68.obj");
-    if (carModel == null) {
-      carModel = createShape(BOX, 46, 20, 92);
+    if (carModel != null) {
+      carModel.setStroke(false);
     }
-    carModel.setStroke(false);
 
     roadModel = loadShape("Terrain/Jalan_Warna.obj");
     if (roadModel == null) {
@@ -184,6 +183,7 @@ class Geometry {
   }
 
   void renderCar(State s) {
+    if (carModel == null) return;
     // AE86 menghadap -Z (depan), tengah di X = 0, bawah ban menapak aspal Y = 0 (animasi roda oleh Animation)
     pushMatrix();
     translate(-2.9174 * CAR_SCALE, 1.5014 * CAR_SCALE, -0.0955 * CAR_SCALE);
