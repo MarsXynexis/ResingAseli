@@ -1,35 +1,14 @@
-// [Anggota 1 - Geometri]: Pure Processing tanpa import library tambahan
 class Geometry {
-  PShape carBody;
-  PShape carModel;
   PShape carBodyModel;
   PShape[] wheelModels = new PShape[4];
   PVector[] wheelPivots = new PVector[4];
-  PShape wheel;
-  PShape roadSegment;
-  PShape roadModel;
 
-  PShape treeTrunk;
-  PShape treeCrown;
-  PShape celestialBody;
+  PShape roadModel;
   PShape halteModel;
   PShape penandaModel;
   PShape skylineBackdrop;
   PShape waterPlane;
-  PImage[] penandaSignTex;
-
-  String[] JURUSAN_PNJ = {
-    "TEKNIK INFORMATIKA\n& KOMPUTER",
-    "TEKNIK ELEKTRO",
-    "TEKNIK MESIN",
-    "TEKNIK SIPIL",
-    "AKUNTANSI",
-    "ADMINISTRASI NIAGA",
-    "TEKNIK GRAFIKA\n& PENERBITAN"
-  };
-  String[] SINGKATAN_PNJ = {
-    "TIK", "TE", "TM", "TS", "AK", "AN", "TGP"
-  };
+  PShape skyDome;
 
   final float UNITS_PER_METER = 20.0;
   final float ROAD_OFFSET_X = 5.05 * UNITS_PER_METER;
@@ -37,90 +16,68 @@ class Geometry {
   final float CAR_SCALE = 26.0;
   final float WATER_Y = 24.0;
 
-  final int HALTE_MIN_SEG_GAP = 10;
-  final int HALTE_MAX_SEG_GAP = 20;
-  final int PENANDA_MIN_SEG_GAP = 6;
-  final int PENANDA_MAX_SEG_GAP = 12;
   final int VIEW_BEHIND_ORBIT = 10;
   final int VIEW_AHEAD_SEGS = 14;
 
-  boolean scrollInitialized = false;
-  float prevScrollZ = 0;
-  long passedSegments = 0;
-
-  final int MAX_SPAWN_SLOTS = 8;
-  long[] halteSegs = new long[MAX_SPAWN_SLOTS];
-  long nextHalteSeg = 0;
-
-  long[] penandaSegs = new long[MAX_SPAWN_SLOTS];
-  int[] penandaJurusan = new int[MAX_SPAWN_SLOTS];
-  long nextPenandaSeg = 0;
-
   Geometry() {
-    carBody = createShape(BOX, 1, 1, 1);
-    wheel = createShape(BOX, 1, 1, 1);
-    roadSegment = createShape(BOX, 1, 1, 1);
-    treeTrunk = createShape(BOX, 1, 1, 1);
-    treeCrown = createShape(BOX, 1, 1, 1);
-    celestialBody = createShape(SPHERE, 28);
-    celestialBody.setStroke(false);
+    sphereDetail(36);
+    skyDome = createShape(SPHERE, 2600);
+    skyDome.setStroke(false);
+    skyDome.setFill(color(255));
 
-    PShape rawCar = loadShape("Terrain/mobil_AE68.obj");
-    if (rawCar != null) {
-      PShape bodyPart = rawCar.getChild("Cube");
-      if (bodyPart != null) {
-        carBodyModel = bakeObjColors(bodyPart, true); // Smooth normals untuk bodi mobil
-      } else {
-        carBodyModel = bakeObjColors(rawCar, true);
-      }
-      String[] wheelNames = {"Circle.001", "Circle.002", "Circle.003", "Circle.004"};
-      for (int i = 0; i < wheelNames.length; i++) {
-        PShape wheelPart = rawCar.getChild(wheelNames[i]);
-        if (wheelPart != null) {
-          wheelModels[i] = bakeObjColors(wheelPart, false);
-          wheelPivots[i] = computeShapeCenter(wheelModels[i]);
-        }
-      }
-    }
+    loadCarModel("Terrain/mobil_AE68.obj");
 
-    roadModel = loadShape("Terrain/Bush_jalan.obj");
+    roadModel = loadAndBake("Terrain/Bush_jalan.obj", false);
     if (roadModel == null) {
       roadModel = createShape(BOX, 240, 4, 200);
-    } else {
-      roadModel = bakeObjColors(roadModel, false);
     }
 
-    halteModel = loadShape("Terrain/Halte_jalan.obj");
-    if (halteModel == null) {
-      halteModel = roadModel;
-    } else {
-      halteModel = bakeObjColors(halteModel, false);
-    }
+    halteModel = loadAndBake("Terrain/Halte_jalan.obj", false);
+    if (halteModel == null) halteModel = roadModel;
 
-    penandaModel = loadShape("Terrain/Penanda_fakulsas.obj");
-    if (penandaModel == null) {
-      penandaModel = roadModel;
-    } else {
-      penandaModel = bakeObjColors(penandaModel, false);
-    }
+    penandaModel = loadAndBake("Terrain/Penanda_fakulsas.obj", false);
+    if (penandaModel == null) penandaModel = roadModel;
 
-    skylineBackdrop = createSkylineBackdrop();
     waterPlane = createWaterPlane();
+  }
 
-    PImage logoPnj = loadImage("Terrain/Humasin_LOGO_PNJ.png");
-    penandaSignTex = new PImage[JURUSAN_PNJ.length];
-    for (int i = 0; i < JURUSAN_PNJ.length; i++) {
-      penandaSignTex[i] = createPenandaSignTex(i, logoPnj);
+  void loadCarModel(String path) {
+    PShape rawCar = loadShape(path);
+    if (rawCar == null) return;
+
+    // Unwrap jika exporter OBJ membungkus seluruh part dalam 1 group induk
+    if (rawCar.getChildCount() == 1 && rawCar.getChild(0).getChildCount() > 1) {
+      rawCar = rawCar.getChild(0);
     }
 
-    for (int i = 0; i < MAX_SPAWN_SLOTS; i++) {
-      halteSegs[i] = -9999;
-      penandaSegs[i] = -9999;
+    PShape bodyGroup = createShape(GROUP);
+    int wheelIdx = 0;
+
+    for (int i = 0; i < rawCar.getChildCount(); i++) {
+      PShape child = rawCar.getChild(i);
+      String name = (child.getName() != null) ? child.getName() : "";
+      String lower = name.toLowerCase();
+
+      if ((lower.contains("circle") || lower.contains("wheel") || lower.contains("ban") || lower.contains("roda")) && wheelIdx < 4) {
+        wheelModels[wheelIdx] = bakeObjColors(child, false);
+        wheelPivots[wheelIdx] = computeShapeCenter(wheelModels[wheelIdx]);
+        wheelIdx++;
+      } else {
+        bodyGroup.addChild(child);
+      }
     }
 
-    nextHalteSeg = (long) random(HALTE_MIN_SEG_GAP, HALTE_MAX_SEG_GAP + 1);
-    nextPenandaSeg = (long) random(PENANDA_MIN_SEG_GAP, PENANDA_MAX_SEG_GAP + 1);
-    ensureUpcomingHaltes();
+    if (bodyGroup.getChildCount() > 0) {
+      carBodyModel = bakeObjColors(bodyGroup, true);
+    } else {
+      carBodyModel = bakeObjColors(rawCar, true);
+    }
+  }
+
+  PShape loadAndBake(String path, boolean smoothNormals) {
+    PShape raw = loadShape(path);
+    if (raw == null) return null;
+    return bakeObjColors(raw, smoothNormals);
   }
 
   PShape createWaterPlane() {
@@ -136,29 +93,8 @@ class Geometry {
     return w;
   }
 
-  void renderWater() {
-    if (waterPlane != null) {
-      shape(waterPlane);
-    }
-  }
-
-  PShape createSkylineBackdrop() {
-    PImage raw = loadImage("Terrain/city_skyline.png");
-    if (raw == null) return null;
-
-    PImage tex = createImage(raw.width, raw.height, ARGB);
-    raw.loadPixels();
-    tex.loadPixels();
-    for (int i = 0; i < raw.pixels.length; i++) {
-      color c = raw.pixels[i];
-      if (red(c) > 240 && green(c) > 240 && blue(c) > 240) {
-        tex.pixels[i] = color(255, 255, 255, 0);
-      } else {
-        tex.pixels[i] = c;
-      }
-    }
-    tex.updatePixels();
-
+  void buildSkylineBackdrop(PImage tex) {
+    if (tex == null) return;
     PShape grp = createShape(GROUP);
     float yTop = -560;
     float yBot = 90;
@@ -169,7 +105,30 @@ class Geometry {
     addTiledWall(grp, tex,  xLim, -xLim, yTop, yBot, zLim,  zLim, 3);
     addTiledWall(grp, tex, -xLim, -xLim, yTop, yBot,  zLim, -zLim, 3);
     addTiledWall(grp, tex,  xLim,  xLim, yTop, yBot, -zLim,  zLim, 3);
-    return grp;
+    skylineBackdrop = grp;
+  }
+
+  void addTiledWall(PShape grp, PImage tex, float x0, float x1, float yTop, float yBot, float z0, float z1, int tiles) {
+    for (int t = 0; t < tiles; t++) {
+      float t0 = (float) t / tiles;
+      float t1 = (float) (t + 1) / tiles;
+      float tx0 = lerp(x0, x1, t0);
+      float tx1 = lerp(x0, x1, t1);
+      float tz0 = lerp(z0, z1, t0);
+      float tz1 = lerp(z0, z1, t1);
+
+      PShape panel = createShape();
+      panel.beginShape(QUADS);
+      panel.noStroke();
+      panel.textureMode(NORMAL);
+      panel.texture(tex);
+      panel.vertex(tx0, yTop, tz0, 0, 0);
+      panel.vertex(tx1, yTop, tz1, 1, 0);
+      panel.vertex(tx1, yBot, tz1, 1, 1);
+      panel.vertex(tx0, yBot, tz0, 0, 1);
+      panel.endShape();
+      grp.addChild(panel);
+    }
   }
 
   PShape bakeObjColors(PShape src, boolean smoothNormals) {
@@ -234,6 +193,22 @@ class Geometry {
     }
   }
 
+  void emitVertex(PShape src, PShape dst, int idx, HashMap<String, PVector> normalMap) {
+    PVector v = src.getVertex(idx);
+    PVector nrm = src.getNormal(idx).copy();
+    if (normalMap != null) {
+      PVector smooth = normalMap.get(vertexKey(v));
+      if (smooth != null && smooth.magSq() > 0.0001) {
+        PVector sNorm = smooth.copy().normalize();
+        nrm.lerp(sNorm, 0.75);
+        nrm.normalize();
+      }
+    }
+    dst.fill(src.getFill(idx));
+    dst.normal(nrm.x, nrm.y, nrm.z);
+    dst.vertex(v.x, v.y, v.z);
+  }
+
   PVector computeShapeCenter(PShape s) {
     if (s == null || s.getVertexCount() == 0) {
       return new PVector(0, 0, 0);
@@ -260,48 +235,8 @@ class Geometry {
     );
   }
 
-  void emitVertex(PShape src, PShape dst, int idx, HashMap<String, PVector> normalMap) {
-    PVector v = src.getVertex(idx);
-    PVector nrm = src.getNormal(idx).copy();
-    if (normalMap != null) {
-      PVector smooth = normalMap.get(vertexKey(v));
-      if (smooth != null && smooth.magSq() > 0.0001) {
-        PVector sNorm = smooth.copy().normalize();
-        nrm.lerp(sNorm, 0.75);
-        nrm.normalize();
-      }
-    }
-    dst.fill(src.getFill(idx));
-    dst.normal(nrm.x, nrm.y, nrm.z);
-    dst.vertex(v.x, v.y, v.z);
-  }
-
-  void addTiledWall(PShape grp, PImage tex, float x0, float x1, float yTop, float yBot, float z0, float z1, int tiles) {
-    for (int t = 0; t < tiles; t++) {
-      float t0 = (float) t / tiles;
-      float t1 = (float) (t + 1) / tiles;
-      float tx0 = lerp(x0, x1, t0);
-      float tx1 = lerp(x0, x1, t1);
-      float tz0 = lerp(z0, z1, t0);
-      float tz1 = lerp(z0, z1, t1);
-
-      PShape panel = createShape();
-      panel.beginShape(QUADS);
-      panel.noStroke();
-      panel.textureMode(NORMAL);
-      panel.texture(tex);
-      panel.vertex(tx0, yTop, tz0, 0, 0);
-      panel.vertex(tx1, yTop, tz1, 1, 0);
-      panel.vertex(tx1, yBot, tz1, 1, 1);
-      panel.vertex(tx0, yBot, tz0, 0, 1);
-      panel.endShape();
-      grp.addChild(panel);
-    }
-  }
-
-  void updateSegments(State s) {
-    updatePassedSegments(s);
-    ensureUpcomingHaltes();
+  void renderWater() {
+    if (waterPlane != null) shape(waterPlane);
   }
 
   void renderSkyline() {
@@ -311,87 +246,18 @@ class Geometry {
     }
   }
 
-  void drawFPS(State s) {
-    pushMatrix();
-    pushStyle();
-    camera();
-    hint(DISABLE_DEPTH_TEST);
-    fill(s.timeMode == 0 ? 20 : 255);
-    textAlign(RIGHT, TOP);
-    textSize(14);
-    text("FPS: " + int(frameRate), width - 20, 20);
-    hint(ENABLE_DEPTH_TEST);
-    popStyle();
-    popMatrix();
+  void renderEnvironment(State s, Animation anim) {
+    renderEnvironmentTo(g, s, anim);
   }
 
-  void updatePassedSegments(State s) {
-    if (!scrollInitialized) {
-      prevScrollZ = s.terrainScrollZ;
-      scrollInitialized = true;
-    }
-
-    float deltaScroll = s.terrainScrollZ - prevScrollZ;
-    if (deltaScroll < -s.SEGMENT_LEN * 0.5) {
-      passedSegments++;
-    } else if (deltaScroll > s.SEGMENT_LEN * 0.5) {
-      passedSegments--;
-    }
-    prevScrollZ = s.terrainScrollZ;
-  }
-
-  boolean isHalteSegment(long seg) {
-    for (int i = 0; i < MAX_SPAWN_SLOTS; i++) {
-      if (halteSegs[i] == seg) return true;
-    }
-    return false;
-  }
-
-  int getPenandaJurusan(long seg) {
-    for (int i = 0; i < MAX_SPAWN_SLOTS; i++) {
-      if (penandaSegs[i] == seg) return penandaJurusan[i];
-    }
-    return -1;
-  }
-
-  void ensureUpcomingHaltes() {
-    while (nextHalteSeg <= passedSegments + VIEW_AHEAD_SEGS) {
-      for (int i = 0; i < MAX_SPAWN_SLOTS - 1; i++) {
-        halteSegs[i] = halteSegs[i + 1];
-      }
-      halteSegs[MAX_SPAWN_SLOTS - 1] = nextHalteSeg;
-      println("[Geometry] Halte_jalan spawn di " + (nextHalteSeg * 10) + " m (segmen " + nextHalteSeg + ")");
-      nextHalteSeg += (long) random(HALTE_MIN_SEG_GAP, HALTE_MAX_SEG_GAP + 1);
-    }
-
-    while (nextPenandaSeg <= passedSegments + VIEW_AHEAD_SEGS) {
-      if (isHalteSegment(nextPenandaSeg)) {
-        nextPenandaSeg++;
-      }
-      int idx = (int) random(JURUSAN_PNJ.length);
-      for (int i = 0; i < MAX_SPAWN_SLOTS - 1; i++) {
-        penandaSegs[i] = penandaSegs[i + 1];
-        penandaJurusan[i] = penandaJurusan[i + 1];
-      }
-      penandaSegs[MAX_SPAWN_SLOTS - 1] = nextPenandaSeg;
-      penandaJurusan[MAX_SPAWN_SLOTS - 1] = idx;
-      println("[Geometry] Penanda PNJ [" + SINGKATAN_PNJ[idx] + "] spawn di " + (nextPenandaSeg * 10) + " m");
-      nextPenandaSeg += (long) random(PENANDA_MIN_SEG_GAP, PENANDA_MAX_SEG_GAP + 1);
-    }
-  }
-
-  void renderEnvironment(State s) {
-    renderEnvironmentTo(g, s);
-  }
-
-  void renderEnvironmentTo(PGraphics pg, State s) {
+  void renderEnvironmentTo(PGraphics pg, State s, Animation anim) {
     int behindSegs = (s.camMode == 0) ? 2 : VIEW_BEHIND_ORBIT;
     for (int i = -behindSegs; i <= VIEW_AHEAD_SEGS; i++) {
       float zPos = -i * s.SEGMENT_LEN + s.terrainScrollZ;
-      long worldSegIndex = passedSegments + i;
+      long worldSegIndex = s.passedSegments + i;
 
-      boolean isHalte = isHalteSegment(worldSegIndex);
-      boolean isPenanda = !isHalte && getPenandaJurusan(worldSegIndex) >= 0;
+      boolean isHalte = anim.isHalteSegment(worldSegIndex);
+      boolean isPenanda = !isHalte && anim.getPenandaJurusan(worldSegIndex) >= 0;
       PShape segShape = isHalte ? halteModel : (isPenanda ? penandaModel : roadModel);
 
       pg.pushMatrix();
@@ -404,66 +270,8 @@ class Geometry {
     }
   }
 
-  void renderVisiblePenandaSigns(State s) {
-    noLights();
-    int behindSegs = (s.camMode == 0) ? 2 : VIEW_BEHIND_ORBIT;
-    for (int i = -behindSegs; i <= VIEW_AHEAD_SEGS; i++) {
-      long worldSegIndex = passedSegments + i;
-      if (!isHalteSegment(worldSegIndex)) {
-        int jurusanIdx = getPenandaJurusan(worldSegIndex);
-        if (jurusanIdx >= 0) {
-          float zPos = -i * s.SEGMENT_LEN + s.terrainScrollZ;
-          drawPenandaText(zPos, jurusanIdx);
-        }
-      }
-    }
-  }
-
-  PImage createPenandaSignTex(int idx, PImage logoPnj) {
-    PGraphics pg = createGraphics(512, 1024);
-    pg.beginDraw();
-    pg.noStroke();
-
-    pg.fill(26, 28, 32);
-    pg.rect(0, 0, 512, 810);
-
-    if (logoPnj != null) {
-      pg.imageMode(CENTER);
-      float logoW = 280;
-      float logoH = logoW * ((float) logoPnj.height / logoPnj.width);
-      pg.image(logoPnj, 256, 195, logoW, logoH);
-    }
-
-    pg.textAlign(CENTER, CENTER);
-    pg.fill(232, 182, 36);
-    pg.textSize(34);
-    pg.text("JURUSAN", 256, 405);
-
-    pg.fill(248);
-    pg.textSize(46);
-    pg.textLeading(54);
-    pg.text(JURUSAN_PNJ[idx], 256, 535);
-
-    pg.fill(220);
-    pg.rect(86, 650, 340, 4);
-
-    pg.fill(232, 182, 36);
-    pg.textSize(28);
-    pg.text("POLITEKNIK NEGERI JAKARTA", 256, 725);
-
-    pg.fill(232, 180, 28);
-    pg.rect(0, 810, 512, 214);
-    pg.fill(20);
-    pg.textSize(78);
-    pg.text(SINGKATAN_PNJ[idx], 150, 915);
-    pg.text("->", 365, 915);
-
-    pg.endDraw();
-    return pg.get();
-  }
-
-  void drawPenandaText(float zPos, int idx) {
-    if (penandaSignTex == null || idx < 0 || idx >= penandaSignTex.length) return;
+  void drawPenandaBoard(float zPos, PImage tex) {
+    if (tex == null) return;
     float xL = ROAD_OFFSET_X - 23.8;
     float xR = ROAD_OFFSET_X + 23.8;
     float yT = -114.0;
@@ -475,7 +283,7 @@ class Geometry {
     tint(255);
     beginShape(QUADS);
     textureMode(NORMAL);
-    texture(penandaSignTex[idx]);
+    texture(tex);
     vertex(xL, yT, zF, 0, 0);
     vertex(xR, yT, zF, 1, 0);
     vertex(xR, yB, zF, 1, 1);
@@ -488,10 +296,6 @@ class Geometry {
     renderCarTo(g, s);
   }
 
-  void renderCarTo(PGraphics pg) {
-    renderCarTo(pg, null);
-  }
-
   void renderCarTo(PGraphics pg, State s) {
     if (carBodyModel == null) return;
 
@@ -500,10 +304,8 @@ class Geometry {
     pg.rotateZ(PI);
     pg.scale(CAR_SCALE);
 
-    // 1. Gambar bodi mobil
     pg.shape(carBodyModel);
 
-    // 2. Gambar dan putar ke-4 roda pada porosnya masing-masing
     float angle = (s != null) ? s.wheelAngle : 0;
     for (int i = 0; i < wheelModels.length; i++) {
       if (wheelModels[i] == null || wheelPivots[i] == null) continue;

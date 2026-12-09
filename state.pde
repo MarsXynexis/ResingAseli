@@ -1,5 +1,5 @@
 class State {
-  // Fisika & Mesin (Suara 2JZ)
+  // Fisika & Mesin
   float speed = 0;
   float engineRPM = 780;
   float gasPedal = 0;
@@ -8,10 +8,12 @@ class State {
   boolean isBrakePressed = false;
   boolean isReverseGear = false;
 
-  // Animasi Roda & Terrain Lurus
+  // Animasi Roda, Terrain, & Spawning Segmen
   float wheelAngle = 0;
   float terrainScrollZ = 0;
-  final float SEGMENT_LEN = 200;
+  final float SEGMENT_LEN = 199;
+  long passedSegments = 0;
+  final int JURUSAN_COUNT = 7;
 
   // Shading & Lingkungan: 0 = Daylight, 1 = Sunset, 2 = Night
   int timeMode = 0;

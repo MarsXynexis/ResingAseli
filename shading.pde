@@ -5,41 +5,109 @@ class Shading {
   PShader waterShader;
   PShader shadowShader;
 
-  PShape skyDome;
   PGraphics reflectionBuffer;
   PGraphics shadowMap;
+  PImage[] penandaSignTex;
 
   PMatrix3D viewMat = new PMatrix3D();
   PMatrix3D invViewMat = new PMatrix3D();
   PMatrix3D lightVP = new PMatrix3D();
 
-  void setupMaterials(Geometry geo) {
-    PImage roadTex = createPlaceholderRoadTex();
-    geo.roadSegment.setTexture(roadTex);
+  final String[] JURUSAN_PNJ = {
+    "TEKNIK INFORMATIKA\n& KOMPUTER",
+    "TEKNIK ELEKTRO",
+    "TEKNIK MESIN",
+    "TEKNIK SIPIL",
+    "AKUNTANSI",
+    "ADMINISTRASI NIAGA",
+    "TEKNIK GRAFIKA\n& PENERBITAN"
+  };
+  final String[] SINGKATAN_PNJ = {
+    "TIK", "TE", "TM", "TS", "AK", "AN", "TGP"
+  };
 
-    geo.carBody.setFill(color(25, 110, 220));
-    geo.carBody.setSpecular(color(255));
-    geo.carBody.setShininess(25.0);
-
-    geo.wheel.setFill(color(35));
-    geo.treeTrunk.setFill(color(100, 65, 35));
-    geo.treeCrown.setFill(color(40, 130, 55));
-
+  void setupMaterials(Geometry geo, State s) {
     skyShader = loadShader("shaders/sky.frag", "shaders/sky.vert");
     skylineShader = loadShader("shaders/skyline.frag", "shaders/skyline.vert");
     sceneShader = loadShader("shaders/scene.frag", "shaders/scene.vert");
     waterShader = loadShader("shaders/water.frag", "shaders/water.vert");
     shadowShader = loadShader("shaders/shadow.frag", "shaders/shadow.vert");
 
-    sphereDetail(36);
-    skyDome = createShape(SPHERE, 2600);
-    skyDome.setStroke(false);
-    skyDome.setFill(color(255));
-
     reflectionBuffer = createGraphics(width / 2, height / 2, P3D);
 
     shadowMap = createGraphics(1024, 1024, P3D);
     shadowMap.noSmooth();
+
+    PImage skylineTex = createSkylineTexture("Terrain/city_skyline.png");
+    geo.buildSkylineBackdrop(skylineTex);
+
+    PImage logoPnj = loadImage("Terrain/Humasin_LOGO_PNJ.png");
+    penandaSignTex = new PImage[s.JURUSAN_COUNT];
+    for (int i = 0; i < s.JURUSAN_COUNT; i++) {
+      penandaSignTex[i] = createPenandaSignTex(i, logoPnj);
+    }
+  }
+
+  PImage createSkylineTexture(String path) {
+    PImage raw = loadImage(path);
+    if (raw == null) return null;
+
+    PImage tex = createImage(raw.width, raw.height, ARGB);
+    raw.loadPixels();
+    tex.loadPixels();
+    for (int i = 0; i < raw.pixels.length; i++) {
+      color c = raw.pixels[i];
+      if (red(c) > 240 && green(c) > 240 && blue(c) > 240) {
+        tex.pixels[i] = color(255, 255, 255, 0);
+      } else {
+        tex.pixels[i] = c;
+      }
+    }
+    tex.updatePixels();
+    return tex;
+  }
+
+  PImage createPenandaSignTex(int idx, PImage logoPnj) {
+    PGraphics pg = createGraphics(512, 1024);
+    pg.beginDraw();
+    pg.noStroke();
+
+    pg.fill(26, 28, 32);
+    pg.rect(0, 0, 512, 810);
+
+    if (logoPnj != null) {
+      pg.imageMode(CENTER);
+      float logoW = 280;
+      float logoH = logoW * ((float) logoPnj.height / logoPnj.width);
+      pg.image(logoPnj, 256, 195, logoW, logoH);
+    }
+
+    pg.textAlign(CENTER, CENTER);
+    pg.fill(232, 182, 36);
+    pg.textSize(34);
+    pg.text("JURUSAN", 256, 405);
+
+    pg.fill(248);
+    pg.textSize(46);
+    pg.textLeading(54);
+    pg.text(JURUSAN_PNJ[idx], 256, 535);
+
+    pg.fill(220);
+    pg.rect(86, 650, 340, 4);
+
+    pg.fill(232, 182, 36);
+    pg.textSize(28);
+    pg.text("POLITEKNIK NEGERI JAKARTA", 256, 725);
+
+    pg.fill(232, 180, 28);
+    pg.rect(0, 810, 512, 214);
+    pg.fill(20);
+    pg.textSize(78);
+    pg.text(SINGKATAN_PNJ[idx], 150, 915);
+    pg.text("->", 365, 915);
+
+    pg.endDraw();
+    return pg.get();
   }
 
   void captureViewMatrix() {
@@ -69,7 +137,7 @@ class Shading {
     }
   }
 
-  void renderShadowMap(State s, Geometry geo) {
+  void renderShadowMap(State s, Geometry geo, Animation anim) {
     PVector sunDir = getSunDirection(s);
     PVector target = new PVector(0, 0, -500);
     PVector lightPos = PVector.add(target, PVector.mult(sunDir, 1200));
@@ -83,8 +151,8 @@ class Shading {
     lightVP = ((PGraphicsOpenGL) shadowMap).projmodelview.get();
 
     shadowMap.shader(shadowShader);
-    geo.renderEnvironmentTo(shadowMap, s);
-    geo.renderCarTo(shadowMap);
+    geo.renderEnvironmentTo(shadowMap, s, anim);
+    geo.renderCarTo(shadowMap, s); // Parameter s diteruskan agar bayangan roda ikut berputar
     shadowMap.resetShader();
     shadowMap.endDraw();
   }
@@ -106,7 +174,7 @@ class Shading {
     reflectionBuffer.noLights();
     reflectionBuffer.hint(DISABLE_DEPTH_MASK);
     reflectionBuffer.shader(skyShader);
-    reflectionBuffer.shape(skyDome);
+    reflectionBuffer.shape(geo.skyDome);
     reflectionBuffer.resetShader();
     reflectionBuffer.hint(ENABLE_DEPTH_MASK);
 
@@ -140,7 +208,7 @@ class Shading {
     noLights();
     hint(DISABLE_DEPTH_MASK);
     shader(skyShader);
-    shape(skyDome);
+    shape(geo.skyDome);
     resetShader();
     hint(ENABLE_DEPTH_MASK);
     popStyle();
@@ -193,6 +261,21 @@ class Shading {
     resetShader();
   }
 
+  void renderPenandaSigns(State s, Geometry geo, Animation anim) {
+    noLights();
+    int behindSegs = (s.camMode == 0) ? 2 : geo.VIEW_BEHIND_ORBIT;
+    for (int i = -behindSegs; i <= geo.VIEW_AHEAD_SEGS; i++) {
+      long worldSegIndex = s.passedSegments + i;
+      if (!anim.isHalteSegment(worldSegIndex)) {
+        int jurusanIdx = anim.getPenandaJurusan(worldSegIndex);
+        if (jurusanIdx >= 0 && jurusanIdx < penandaSignTex.length) {
+          float zPos = -i * s.SEGMENT_LEN + s.terrainScrollZ;
+          geo.drawPenandaBoard(zPos, penandaSignTex[jurusanIdx]);
+        }
+      }
+    }
+  }
+
   void beginSkyline(State s) {
     noLights();
     skylineShader.set("uTimeMode", s.timeMode);
@@ -201,18 +284,5 @@ class Shading {
 
   void endSkyline() {
     resetShader();
-  }
-
-  PImage createPlaceholderRoadTex() {
-    PGraphics pg = createGraphics(64, 64);
-    pg.beginDraw();
-    pg.background(50, 54, 60);
-    pg.fill(235);
-    pg.noStroke();
-    pg.rect(2, 0, 2, 64);
-    pg.rect(60, 0, 2, 64);
-    pg.rect(31, 8, 2, 22);
-    pg.endDraw();
-    return pg.get();
   }
 }

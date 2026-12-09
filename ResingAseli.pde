@@ -10,7 +10,7 @@ Interaction ui;
 float lastTime = 0;
 
 void setup() {
-  size(1000, 600, P3D);
+  size(1280, 800, P3D);
   textureMode(NORMAL);
 
   state = new State();
@@ -19,7 +19,7 @@ void setup() {
   shading = new Shading();
   ui = new Interaction();
 
-  shading.setupMaterials(geo);
+  shading.setupMaterials(geo, state);
   ui.setupAudio(this);
 }
 
@@ -28,14 +28,14 @@ void draw() {
   float dt = constrain((now - lastTime) / 1000.0, 0.001, 0.1);
   lastTime = now;
 
+  // 1. Update fisika, rotasi roda, & spawning segmen jalan
   anim.update(state, dt);
-  geo.updateSegments(state);
 
-  // Pass 1: Render Shadow Map & Planar Reflection
-  shading.renderShadowMap(state, geo);
+  // 2. Pass 1: Render Shadow Map & Planar Reflection
+  shading.renderShadowMap(state, geo, anim);
   shading.renderReflection(state, geo, ui);
 
-  // Pass 2: Render scene utama langsung ke layar (tajam tanpa blur)
+  // 3. Pass 2: Render Scene Utama ke Layar
   perspective(PI / 3.0, float(width) / float(height), 1.0, 6000.0);
   ui.applyCamera(state);
   shading.captureViewMatrix();
@@ -46,24 +46,24 @@ void draw() {
   geo.renderWater();
   shading.endWater();
 
-  shading.beginScene(state, 0); // 0 = Jalan, Rumput, Halte
-  geo.renderEnvironment(state);
+  shading.beginScene(state, 0); // 0 = Jalan, Rumput, Halte, Penanda
+  geo.renderEnvironment(state, anim);
 
   shading.beginScene(state, 1); // 1 = Mobil AE86
   geo.renderCar(state);
   shading.endScene();
 
-  geo.renderVisiblePenandaSigns(state);
+  shading.renderPenandaSigns(state, geo, anim);
 
   shading.beginSkyline(state);
   geo.renderSkyline();
   shading.endSkyline();
 
+  // 4. Audio & HUD 2D
   ui.updateSound(state);
 
   camera();
   hint(DISABLE_DEPTH_TEST);
-  geo.drawFPS(state);
   ui.drawHUD(state);
   hint(ENABLE_DEPTH_TEST);
 }

@@ -43,13 +43,7 @@ class Interaction {
   }
 
   void applyCamera(State s) {
-    if (s.camMode == 0) {
-      camera(0, -82, 165, 0, -18, -180, 0, 1, 0);
-    } else {
-      camera(0, 0, s.orbitZoom, 0, 0, 0, 0, 1, 0);
-      rotateX(s.orbitX);
-      rotateY(s.orbitY);
-    }
+    applyCameraTo(g, s);
   }
 
   void applyCameraTo(PGraphics pg, State s) {
@@ -76,6 +70,9 @@ class Interaction {
     text("Waktu     : " + waktuLabel, 20, 64);
     text("Headlight : " + (s.headLightOn ? "ON [L]" : "OFF [L]"), 20, 86);
     text("Kamera    : " + (s.camMode == 0 ? "Follow Mobil [V]" : "Orbit Inspect [V]"), 20, 108);
+
+    textAlign(RIGHT, TOP);
+    text("FPS: " + int(frameRate), width - 20, 20);
 
     textAlign(LEFT, BOTTOM);
     textSize(13);
