@@ -12,8 +12,8 @@ class State {
   float terrainScrollZ = 0;
   final float SEGMENT_LEN = 200;
 
-  // Shading & Lingkungan
-  boolean isNightMode = false;
+  // Shading & Lingkungan: 0 = Daylight, 1 = Sunset, 2 = Night
+  int timeMode = 0;
   boolean headLightOn = true;
 
   // Kamera & Interaksi
