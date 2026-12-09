@@ -21,6 +21,7 @@ void setup() {
 
   shading.setupMaterials(geo, state);
   ui.setupAudio(this);
+  ui.setupGamepad(this, state);
 }
 
 void draw() {
@@ -61,6 +62,8 @@ void draw() {
 
   // 4. Audio & HUD 2D
   ui.updateSound(state);
+  
+  ui.updateGamepad(state, anim);
 
   camera();
   hint(DISABLE_DEPTH_TEST);
@@ -68,7 +71,27 @@ void draw() {
   hint(ENABLE_DEPTH_TEST);
 }
 
-void keyPressed() { ui.onKeyPressed(state); }
-void keyReleased() { ui.onKeyReleased(state); }
-void mouseDragged() { ui.onMouseDragged(state); }
-void mouseWheel(MouseEvent e) { ui.onMouseWheel(state, e.getCount()); }
+
+void keyPressed() {
+  ui.onKeyPressed(state, anim);
+}
+
+void keyReleased() {
+  ui.onKeyReleased(state);
+}
+
+void mousePressed() {
+  ui.onMousePressed(state, anim);
+}
+
+void mouseDragged() {
+  ui.onMouseDragged(state);
+}
+
+void mouseReleased() {
+  ui.onMouseReleased(state);
+}
+
+void mouseWheel(MouseEvent event) {
+  ui.onMouseWheel(state, event.getCount());
+}

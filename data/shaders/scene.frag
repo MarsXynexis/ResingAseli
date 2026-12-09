@@ -62,6 +62,22 @@ float computeSoftShadow(vec3 N, vec3 L) {
   return shadow / 9.0;
 }
 
+vec3 calcHeadlight(vec3 lightPos, vec3 lightDir, vec3 N, vec3 V, vec3 albedo, float specStrength, float lightBoost) {
+  vec3 toFrag = vViewPos - lightPos;
+  float distH = length(toFrag);
+  vec3 dirH = toFrag / max(distH, 0.001);
+  float spot = dot(dirH, lightDir);
+  float cone = smoothstep(0.90, 0.985, spot);
+  float atten = clamp(1.0 - distH / 750.0, 0.0, 1.0);
+  atten = atten * atten;
+
+  vec3 headCol = vec3(1.0, 0.95, 0.80);
+  vec3 diff = albedo * headCol * cone * atten * lightBoost;
+  vec3 Hh = normalize(-dirH + V);
+  vec3 spec = headCol * pow(max(dot(N, Hh), 0.0), 42.0) * cone * atten * specStrength * lightBoost;
+  return diff + spec;
+}
+
 void main() {
   vec3 N = normalize(vViewNormal);
   vec3 V = normalize(-vViewPos);
@@ -97,12 +113,38 @@ void main() {
   float fresnelStrength = 0.15;
   vec3 emissive = vec3(0.0);
 
-  if (uObjectType == 1) {
-    roughness = 0.22;
-    specStrength = 0.85;
-    fresnelStrength = 0.55;
+ if (uObjectType == 1) {
+    float maxA = max(albedo.r, max(albedo.g, albedo.b));
+    bool isTireRubber = (maxA < 0.14);
 
-    bool isTailRed = (albedo.r > 0.50 && albedo.g < 0.28 && albedo.b < 0.28);
+    if (isTireRubber) {
+      roughness = 0.88;
+      specStrength = 0.08;
+      fresnelStrength = 0.04;
+    } else {
+      roughness = 0.22;
+      specStrength = 0.85;
+      fresnelStrength = 0.55;
+    }
+
+    bool isHeadlightLens = (albedo.r > 0.98 && albedo.g > 0.96 && albedo.b > 0.85 && albedo.b < 0.92);
+    if (isHeadlightLens && uHeadlightOn == 1) {
+      emissive = vec3(1.0, 0.95, 0.82) * 2.4;
+    }
+
+    bool isRedMat = (albedo.r > 0.45 && albedo.g < 0.28 && albedo.b < 0.28);
+
+    // Ubah material merah di bagian depan (vLocalPos.z < -0.50) agar tidak merah seperti taillight
+    if (isRedMat && vLocalPos.z < -0.50) {
+      if (vLocalPos.y > 1.82) {
+        albedo = vec3(0.08, 0.09, 0.11); // Bingkai pop-up headlight jadi hitam doff
+      } else {
+        albedo = vec3(0.75, 0.28, 0.04); // Sein bumper depan jadi oranye redup
+      }
+    }
+
+    // Taillight hanya menyala di bagian belakang mobil (vLocalPos.z > -0.20)
+    bool isTailRed = (isRedMat && vLocalPos.z > -0.20);
     if (isTailRed && (uTimeMode == 2 || uBraking == 1)) {
       float intensity = (uBraking == 1) ? 1.8 : 1.35;
       emissive = vec3(1.0, 0.12, 0.08) * intensity;
@@ -162,19 +204,16 @@ void main() {
   vec3 col = ambient + diffuse + specular + fresnelCol + emissive;
 
   if (uHeadlightOn == 1 && uObjectType == 0) {
-    vec3 toFrag = vViewPos - uHeadPosView;
-    float distH = length(toFrag);
-    vec3 dirH = toFrag / max(distH, 0.001);
-    float spot = dot(dirH, normalize(uHeadDirView));
-    float cone = smoothstep(0.82, 0.96, spot);
-    float atten = clamp(1.0 - distH / 750.0, 0.0, 1.0);
-    atten = atten * atten;
-    float lightBoost = (uTimeMode == 2) ? 1.35 : ((uTimeMode == 1) ? 0.55 : 0.15);
+    vec3 headDir = normalize(uHeadDirView);
+    vec3 rightDir = normalize(cross(headDir, UP));
+    float halfSpacing = 13.1;
+    float lightBoost = (uTimeMode == 2) ? 0.85 : ((uTimeMode == 1) ? 0.35 : 0.10);
 
-    vec3 headCol = vec3(1.0, 0.95, 0.80);
-    col += albedo * headCol * cone * atten * lightBoost;
-    vec3 Hh = normalize(-dirH + V);
-    col += headCol * pow(max(dot(N, Hh), 0.0), 42.0) * cone * atten * specStrength * lightBoost;
+    vec3 leftHeadPos  = uHeadPosView - rightDir * halfSpacing;
+    vec3 rightHeadPos = uHeadPosView + rightDir * halfSpacing;
+
+    col += calcHeadlight(leftHeadPos,  headDir, N, V, albedo, specStrength, lightBoost);
+    col += calcHeadlight(rightHeadPos, headDir, N, V, albedo, specStrength, lightBoost);
   }
 
   if (uObjectType == 0 && (uTimeMode == 2 || uBraking == 1)) {

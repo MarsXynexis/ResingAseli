@@ -1,12 +1,60 @@
 class State {
   // Fisika & Mesin
   float speed = 0;
+  float speedKmh = 0;
   float engineRPM = 780;
+  float wheelRPM = 0;
+  float syncRPM = 780;
+  float rpmMismatch = 0;
+  float turboBoost = 0;
+  float driveTorque = 0;
+
+  float rawGas = 0;
   float gasPedal = 0;
+  float effectiveGas = 0;
   float brakePedal = 0;
+  float clutchPedal = 0;
+
   boolean isGasPressed = false;
   boolean isBrakePressed = false;
+  boolean isClutchPressed = false;
   boolean isReverseGear = false;
+
+  float kbGasRaw = 0;
+  float kbBrakeRaw = 0;
+  float kbClutchRaw = 0;
+
+  int activeGuiPedal = 0; // 0 = none, 1 = kopling, 2 = rem, 3 = gas
+  float mouseClutchVal = 0;
+  float mouseBrakeVal = 0;
+  float mouseGasVal = 0;
+
+  // Transmisi & Status Kopling (0 = Netral, 1-6 = Gigi, -1 = Reverse)
+  int gear = 0;
+  int clutchZone = 3; // 0=FREE(>71%), 1=HEAVY_SLIP(40-70%), 2=BITE(20-40%), 3=LOCKED(<20%)
+
+  boolean engineRunning = true;
+  boolean isCranking = false;
+  boolean autoShift = false;
+  boolean revLimiterActive = false;
+  boolean wheelspinActive = false;
+
+  float chatterIntensity = 0;
+  float overRevIntensity = 0;
+  float luggingIntensity = 0;
+
+  int crankTimer = 0;
+  int startGraceTimer = 0;
+  int stallSoundTimer = 0;
+  int joltTimer = 0;
+  float joltStrength = 0;
+  int revMatchTimer = 0;
+  int autoShiftCooldown = 0;
+  int bovTimer = 0;
+  float prevThrottle = 0;
+
+  String statusMsg = "Siap - Injak Kopling [C/SHIFT] >=65% untuk ganti gigi / jalan";
+  int statusMsgTimer = 180;
 
   // Animasi Roda, Terrain, & Spawning Segmen
   float wheelAngle = 0;
@@ -24,4 +72,10 @@ class State {
   float orbitX = -0.35;
   float orbitY = 0.55;
   float orbitZoom = 260;
+  
+  float padGasVal = 0;
+  float padBrakeVal = 0;
+  float padClutchVal = 0;
+  boolean gamepadConnected = false;
+  String gamepadName = "";
 }
