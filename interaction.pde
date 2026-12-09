@@ -27,7 +27,7 @@ class Interaction {
   void updateSound(State s) {
     float crankFreq = s.engineRPM / 60.0;
     float rpmNorm = constrain(map(s.engineRPM, 780, 7200, 0.0, 1.0), 0.0, 1.0);
-    float throttle = s.gasPedal;
+    float throttle = max(s.gasPedal, s.speed <= 0 ? s.brakePedal : 0);
 
     // Karakter bas dalam inline-6 2JZ
     engineDeep.freq(crankFreq * 1.5);
@@ -59,7 +59,7 @@ class Interaction {
     fill(s.isNightMode ? 255 : 20);
     textAlign(LEFT, TOP);
     textSize(14);
-    text("Kecepatan : " + int(s.speed * 0.35) + " km/h", 20, 20);
+    text("Kecepatan : " + abs(int(s.speed * 0.35)) + " km/h" + (s.isReverseGear ? " [R]" : ""), 20, 20);
     text("Engine RPM: " + int(s.engineRPM) + " RPM", 20, 42);
     text("Waktu     : " + (s.isNightMode ? "Malam (Bulan) [N]" : "Siang (Matahari) [N]"), 20, 64);
     text("Headlight : " + (s.headLightOn ? "ON [L]" : "OFF [L]"), 20, 86);
@@ -76,6 +76,7 @@ class Interaction {
     if (key == 'n' || key == 'N') s.isNightMode = !s.isNightMode;
     if (key == 'l' || key == 'L') s.headLightOn = !s.headLightOn;
     if (key == 'v' || key == 'V') s.camMode = (s.camMode + 1) % 2;
+    if (key == 'r' || key == 'R') s.isReverseGear = !s.isReverseGear;
   }
 
   void onKeyReleased(State s) {

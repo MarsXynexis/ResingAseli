@@ -2,9 +2,13 @@
 class Geometry {
   PShape carBody;
   PShape carModel;
+  PShape carBodyModel;
+  PShape[] wheelModels = new PShape[4];
+  PVector[] wheelPivots = new PVector[4];
   PShape wheel;
   PShape roadSegment;
   PShape roadModel;
+  
   PShape treeTrunk;
   PShape treeCrown;
   PShape celestialBody;
@@ -62,12 +66,32 @@ class Geometry {
     treeTrunk = createShape(BOX, 1, 1, 1);
     treeCrown = createShape(BOX, 1, 1, 1);
     celestialBody = createShape(SPHERE, 28);
-    celestialBody.setStroke(false);
-
-    carModel = loadShape("Terrain/mobil_AE68.obj");
-    if (carModel != null) {
-      carModel = bakeObjColors(carModel);
+    PShape rawCar = loadShape("Terrain/mobil_AE68.obj");
+    if (rawCar != null) {
+      PShape bodyPart = rawCar.getChild("Cube");
+      if (bodyPart != null) {
+        carBodyModel = bakeObjColors(bodyPart);
+      } else {
+        carBodyModel = bakeObjColors(rawCar);
+      }
+      String[] wheelNames = {"Circle.001", "Circle.002", "Circle.003", "Circle.004"};
+      for (int i = 0; i < wheelNames.length; i++) {
+        PShape wheelPart = rawCar.getChild(wheelNames[i]);
+        if (wheelPart != null) {
+          wheelModels[i] = bakeObjColors(wheelPart);
+          wheelPivots[i] = computeShapeCenter(wheelModels[i]);
+        }
+      }
     }
+  
+    
+    
+    //celestialBody.setStroke(false);
+
+    //carModel = loadShape("Terrain/mobil_AE68.obj");
+    //if (carModel != null) {
+    //  carModel = bakeObjColors(carModel);
+    //}
 
     roadModel = loadShape("Terrain/Jalan_Warna.obj");
     if (roadModel == null) {
@@ -133,6 +157,8 @@ class Geometry {
     float yBot = 90;
     float xLim = 2400;
     float zLim = 3000;
+    
+    
 
     // 4 sisi backdrop: depan, belakang, kiri, kanan (masing-masing di-tile 3x)
     addTiledWall(grp, tex, -xLim, xLim, yTop, yBot, -zLim, -zLim, 3); // Depan (-Z)
@@ -172,6 +198,32 @@ class Geometry {
       emitVertex(node, merged, t + 1);
     }
   }
+  
+  PVector computeShapeCenter(PShape s) {
+      if (s == null || s.getVertexCount() == 0) {
+        return new PVector(0, 0, 0);
+      }
+      
+      float minX = Float.MAX_VALUE, maxX = -Float.MAX_VALUE;
+      float minY = Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+      float minZ = Float.MAX_VALUE, maxZ = -Float.MAX_VALUE;
+      
+      for (int i = 0; i < s.getVertexCount(); i++) {
+        PVector v = s.getVertex(i);
+        if (v.x < minX) minX = v.x;
+        if (v.x > maxX) maxX = v.x;
+        if (v.y < minY) minY = v.y;
+        if (v.y > maxY) maxY = v.y;
+        if (v.z < minZ) minZ = v.z;
+        if (v.z > maxZ) maxZ = v.z;
+      }
+      
+      return new PVector(
+        (minX + maxX) * 0.5,
+        (minY + maxY) * 0.5,
+        (minZ + maxZ) * 0.5
+      );
+    }
 
   void emitVertex(PShape src, PShape dst, int idx) {
     PVector v = src.getVertex(idx);
@@ -405,13 +457,29 @@ class Geometry {
   }
 
   void renderCar(State s) {
-    if (carModel == null) return;
-    // AE86 menghadap -Z (depan), tengah di X = 0, bawah ban menapak aspal Y = 0 (animasi roda oleh Animation)
+    if (carBodyModel == null) return;
+    
     pushMatrix();
     translate(-2.9174 * CAR_SCALE, 1.5014 * CAR_SCALE, -0.0955 * CAR_SCALE);
     rotateZ(PI);
     scale(CAR_SCALE);
-    shape(carModel);
+    
+    // 1. Gambar bodi mobil
+    shape(carBodyModel);
+    
+    // 2. Gambar dan putar ke-4 roda pada porosnya masing-masing
+    for (int i = 0; i < wheelModels.length; i++) {
+      if (wheelModels[i] == null || wheelPivots[i] == null) continue;
+      PVector pivot = wheelPivots[i];
+      
+      pushMatrix();
+      translate(pivot.x, pivot.y, pivot.z);
+      rotateX(s.wheelAngle); 
+      translate(-pivot.x, -pivot.y, -pivot.z);
+      shape(wheelModels[i]);
+      popMatrix();
+    }
+    
     popMatrix();
   }
 }
