@@ -3,6 +3,7 @@ import java.util.HashSet;
 
 class Geometry {
   PShape carBody;
+  PShape carModel;
   PShape wheel;
   PShape roadSegment;
   PShape roadModel;
@@ -15,6 +16,7 @@ class Geometry {
   final float UNITS_PER_METER = 20.0;
   final float ROAD_OFFSET_X = 5.05 * UNITS_PER_METER; // Geser jalur kiri tepat di X = 0 (bawah mobil)
   final float ROAD_OFFSET_Y = 0.025 * UNITS_PER_METER; // Permukaan aspal tepat di Y = 0
+  final float CAR_SCALE = 26.0; // Skala AE86 (~4.4m panjang x 1.85m lebar) sesuai proporsi jalan & halte
 
   final int HALTE_MIN_SEG_GAP = 10; // 10 segmen = 100 m
   final int HALTE_MAX_SEG_GAP = 20; // 20 segmen = 200 m
@@ -29,14 +31,19 @@ class Geometry {
   long nextHalteSeg = 0;
 
   Geometry() {
-    carBody = createShape(BOX, 46, 20, 92);
-    wheel = createShape(BOX, 8, 22, 22);
-
-    // Dummy placeholder agar shading.pde (setTexture/setFill) tidak error/NPE sebelum diupdate
+    // Dummy placeholder agar shading.pde (setFill/setTexture) tidak error & tidak menimpa warna .mtl AE86/jalan
+    carBody = createShape(BOX, 1, 1, 1);
+    wheel = createShape(BOX, 1, 1, 1);
     roadSegment = createShape(BOX, 1, 1, 1);
     treeTrunk = createShape(BOX, 1, 1, 1);
     treeCrown = createShape(BOX, 1, 1, 1);
     celestialBody = createShape(SPHERE, 28);
+
+    carModel = loadShape("Terrain/mobil_AE68.obj");
+    if (carModel == null) {
+      carModel = createShape(BOX, 46, 20, 92);
+    }
+    carModel.setStroke(false);
 
     roadModel = loadShape("Terrain/Jalan_Warna.obj");
     if (roadModel == null) {
@@ -112,23 +119,12 @@ class Geometry {
   }
 
   void renderCar(State s) {
+    // AE86 menghadap -Z (depan), tengah di X = 0, bawah ban menapak aspal Y = 0 (animasi roda oleh Animation)
     pushMatrix();
-    translate(0, -18, 0);
-    shape(carBody);
-
-    // 4 Roda Berputar Lurus (Tanpa Steering)
-    drawWheel(-25, 7, -28, s.wheelAngle);
-    drawWheel( 25, 7, -28, s.wheelAngle);
-    drawWheel(-25, 7,  28, s.wheelAngle);
-    drawWheel( 25, 7,  28, s.wheelAngle);
-    popMatrix();
-  }
-
-  void drawWheel(float x, float y, float z, float spin) {
-    pushMatrix();
-    translate(x, y, z);
-    rotateX(spin);
-    shape(wheel);
+    translate(-2.9174 * CAR_SCALE, 1.5014 * CAR_SCALE, -0.0955 * CAR_SCALE);
+    rotateZ(PI);
+    scale(CAR_SCALE);
+    shape(carModel);
     popMatrix();
   }
 }
