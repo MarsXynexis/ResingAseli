@@ -83,7 +83,7 @@ class Geometry {
       }
     }
 
-    roadModel = loadShape("Terrain/Jalan_Warna.obj");
+    roadModel = loadShape("Terrain/Bush_jalan.obj");
     if (roadModel == null) {
       roadModel = createShape(BOX, 240, 4, 200);
     } else {
