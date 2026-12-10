@@ -1,22 +1,25 @@
+// Fragment shader Air: menggabungkan planar reflection, riak gelombang prosedural, Fresnel, dan kilau cahaya
 #ifdef GL_ES
 precision mediump float;
 #endif
 
-uniform sampler2D uReflectionTex;
-uniform vec2 uResolution;
-uniform int uTimeMode;      // 0 = Daylight, 1 = Sunset, 2 = Night
-uniform float uTime;
-uniform float uScrollZ;
-uniform vec3 uSunDirView;
-uniform vec3 uUpDirView;
+uniform sampler2D uReflectionTex; // Tekstur hasil render pantulan langit & skyline
+uniform vec2 uResolution;         // Resolusi layar untuk konversi gl_FragCoord ke UV (0..1)
+uniform int uTimeMode;            // 0 = Daylight, 1 = Sunset, 2 = Night
+uniform float uTime;              // Waktu berjalan (detik) untuk animasi gelombang
+uniform float uScrollZ;           // Pergeseran lintasan agar riak ikut bergerak relatif terhadap laju mobil
+uniform vec3 uSunDirView;         // Arah matahari/bulan dalam view space
+uniform vec3 uUpDirView;          // Arah atas dunia dalam view space
 
 varying vec3 vWorldPos;
 varying vec3 vViewPos;
 
+// Menghasilkan nilai acak deterministik (0..1) dari koordinat 2D
 float hash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
 }
 
+// Value noise 2D untuk pola riak gelombang air
 float noise(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);

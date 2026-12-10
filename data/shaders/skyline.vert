@@ -1,3 +1,4 @@
+// Vertex shader Skyline: meneruskan koordinat tekstur dan posisi view space untuk efek kabut
 uniform mat4 transform;
 uniform mat4 modelview;
 uniform mat4 texMatrix;
