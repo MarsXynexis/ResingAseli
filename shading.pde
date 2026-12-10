@@ -1,18 +1,23 @@
+// Modul Shading: mengatur custom GLSL shader, tekstur prosedural, shadow map, dan planar reflection
 class Shading {
+  // Program shader GLSL untuk masing-masing pass rendering
   PShader skyShader;
   PShader skylineShader;
   PShader sceneShader;
   PShader waterShader;
   PShader shadowShader;
 
+  // Buffer offscreen untuk pantulan air (planar reflection) dan peta bayangan (shadow map)
   PGraphics reflectionBuffer;
   PGraphics shadowMap;
   PImage[] penandaSignTex;
 
+  // Matriks transformasi ruang kamera (view space) dan ruang proyeksi cahaya (light space)
   PMatrix3D viewMat = new PMatrix3D();
   PMatrix3D invViewMat = new PMatrix3D();
   PMatrix3D lightVP = new PMatrix3D();
 
+  // Data teks jurusan Politeknik Negeri Jakarta untuk papan penanda jalan
   final String[] JURUSAN_PNJ = {
     "TEKNIK INFORMATIKA\n& KOMPUTER",
     "TEKNIK ELEKTRO",
@@ -26,6 +31,7 @@ class Shading {
     "TIK", "TE", "TM", "TS", "AK", "AN", "TGP"
   };
 
+  // Memuat seluruh shader GLSL, menyiapkan buffer offscreen, dan membangun tekstur statis satu kali di awal
   void setupMaterials(Geometry geo, State s) {
     skyShader = loadShader("shaders/sky.frag", "shaders/sky.vert");
     skylineShader = loadShader("shaders/skyline.frag", "shaders/skyline.vert");
@@ -33,14 +39,18 @@ class Shading {
     waterShader = loadShader("shaders/water.frag", "shaders/water.vert");
     shadowShader = loadShader("shaders/shadow.frag", "shaders/shadow.vert");
 
+    // Buffer pantulan air memakai setengah resolusi layar untuk menjaga performa 60 FPS
     reflectionBuffer = createGraphics(width / 2, height / 2, P3D);
 
+    // Shadow map 1024x1024 tanpa anti-aliasing agar nilai kedalaman 16-bit (RG) tetap presisi
     shadowMap = createGraphics(1024, 1024, P3D);
     shadowMap.noSmooth();
 
+    // Memproses tekstur siluet kota dan membangun dinding backdrop skyline
     PImage skylineTex = createSkylineTexture("Terrain/city_skyline.png");
     geo.buildSkylineBackdrop(skylineTex);
 
+    // Merender tekstur papan jurusan PNJ sekali saat inisialisasi agar tidak membebani loop draw()
     PImage logoPnj = loadImage("Terrain/Humasin_LOGO_PNJ.png");
     penandaSignTex = new PImage[s.JURUSAN_COUNT];
     for (int i = 0; i < s.JURUSAN_COUNT; i++) {
@@ -48,6 +58,7 @@ class Shading {
     }
   }
 
+  // Menghapus latar belakang putih pada gambar skyline menjadi transparan (alpha = 0)
   PImage createSkylineTexture(String path) {
     PImage raw = loadImage(path);
     if (raw == null) return null;
@@ -67,6 +78,7 @@ class Shading {
     return tex;
   }
 
+  // Merender tekstur papan informasi jurusan PNJ beresolusi 512x1024 pada kanvas offscreen
   PImage createPenandaSignTex(int idx, PImage logoPnj) {
     PGraphics pg = createGraphics(512, 1024);
     pg.beginDraw();
@@ -110,12 +122,14 @@ class Shading {
     return pg.get();
   }
 
+  // Menangkap matriks view kamera aktif beserta inversnya untuk konversi koordinat view <-> world space
   void captureViewMatrix() {
     getMatrix(viewMat);
     invViewMat = viewMat.get();
     invViewMat.invert();
   }
 
+  // Mengubah vektor arah dari world space ke view space (tanpa komponen translasi)
   PVector toViewDir(PVector worldDir) {
     float x = viewMat.m00 * worldDir.x + viewMat.m01 * worldDir.y + viewMat.m02 * worldDir.z;
     float y = viewMat.m10 * worldDir.x + viewMat.m11 * worldDir.y + viewMat.m12 * worldDir.z;
@@ -123,20 +137,23 @@ class Shading {
     return new PVector(x, y, z).normalize();
   }
 
+  // Mengubah koordinat titik posisi dari world space ke view space
   PVector toViewPos(PVector worldPos) {
     return viewMat.mult(worldPos, new PVector());
   }
 
+  // Menentukan vektor arah matahari/bulan (Y negatif = atas) sesuai mode waktu aktif
   PVector getSunDirection(State s) {
     if (s.timeMode == 0) {
-      return new PVector(-0.55, -0.32, -0.78).normalize();
+      return new PVector(-0.55, -0.32, -0.78).normalize(); // Daylight: posisi tinggi
     } else if (s.timeMode == 1) {
-      return new PVector(-0.62, -0.11, -0.78).normalize();
+      return new PVector(-0.62, -0.11, -0.78).normalize(); // Sunset: posisi rendah mendekati horizon
     } else {
-      return new PVector(-0.48, -0.35, -0.80).normalize();
+      return new PVector(-0.48, -0.35, -0.80).normalize(); // Night: posisi bulan
     }
   }
 
+  // Pass 1A: Merender kedalaman objek (jalan, halte, mobil) dari sudut pandang cahaya ke shadowMap
   void renderShadowMap(State s, Geometry geo, Animation anim) {
     PVector sunDir = getSunDirection(s);
     PVector target = new PVector(0, 0, -500);
@@ -145,9 +162,11 @@ class Shading {
     shadowMap.beginDraw();
     shadowMap.background(255, 255, 255);
     shadowMap.noLights();
+    // Proyeksi ortografis digunakan karena sinar matahari/bulan bersifat sejajar (directional)
     shadowMap.ortho(-900, 900, -900, 900, 10, 3200);
     shadowMap.camera(lightPos.x, lightPos.y, lightPos.z, target.x, target.y, target.z, 0, 1, 0);
 
+    // Menyimpan matriks projection * modelview kamera cahaya untuk proyeksi bayangan di sceneShader
     lightVP = ((PGraphicsOpenGL) shadowMap).projmodelview.get();
 
     shadowMap.shader(shadowShader);
@@ -157,6 +176,7 @@ class Shading {
     shadowMap.endDraw();
   }
 
+  // Pass 1B: Merender pantulan langit dan siluet kota secara terbalik ke reflectionBuffer untuk shader air
   void renderReflection(State s, Geometry geo, Interaction ui) {
     PVector sunDir = getSunDirection(s);
     float t = millis() / 1000.0;
@@ -166,6 +186,7 @@ class Shading {
     reflectionBuffer.perspective(PI / 3.0, float(width) / float(height), 1.0, 6000.0);
     ui.applyCameraTo(reflectionBuffer, s);
 
+    // Merender langit terbalik vertikal (uFlipY = -1.0)
     skyShader.set("uTimeMode", s.timeMode);
     skyShader.set("uTime", t);
     skyShader.set("uSunDir", sunDir.x, sunDir.y, sunDir.z);
@@ -178,6 +199,7 @@ class Shading {
     reflectionBuffer.resetShader();
     reflectionBuffer.hint(ENABLE_DEPTH_MASK);
 
+    // Mencerminkan geometri skyline terhadap bidang permukaan air (Y = WATER_Y)
     if (geo.skylineBackdrop != null) {
       reflectionBuffer.pushMatrix();
       reflectionBuffer.translate(0, geo.WATER_Y, 0);
@@ -195,6 +217,7 @@ class Shading {
     reflectionBuffer.endDraw();
   }
 
+  // Merender bola langit (skyDome) pada latar paling belakang tanpa menulis ke depth buffer
   void drawSky(State s) {
     background(0);
     PVector sunDir = getSunDirection(s);
@@ -214,6 +237,7 @@ class Shading {
     popStyle();
   }
 
+  // Mengirim parameter refleksi, gelombang, dan arah cahaya lalu mengaktifkan shader permukaan air
   void beginWater(State s) {
     PVector sunView = toViewDir(getSunDirection(s));
     PVector upView  = toViewDir(new PVector(0, -1, 0));
@@ -234,6 +258,7 @@ class Shading {
     resetShader();
   }
 
+  // Mengaktifkan shader utama untuk objek 3D (objectType: 0 = jalan/lingkungan, 1 = mobil AE86)
   void beginScene(State s, int objectType) {
     PVector sunView  = toViewDir(getSunDirection(s));
     PVector upView   = toViewDir(new PVector(0, -1, 0));
@@ -261,6 +286,7 @@ class Shading {
     resetShader();
   }
 
+  // Merender papan tekstur jurusan PNJ pada segmen penanda yang sedang terlihat oleh kamera
   void renderPenandaSigns(State s, Geometry geo, Animation anim) {
     noLights();
     int behindSegs = (s.camMode == 0) ? 2 : geo.VIEW_BEHIND_ORBIT;
@@ -276,6 +302,7 @@ class Shading {
     }
   }
 
+  // Mengaktifkan shader skyline untuk kabut atmosferik dan lampu jendela kota saat malam hari
   void beginSkyline(State s) {
     noLights();
     skylineShader.set("uTimeMode", s.timeMode);
