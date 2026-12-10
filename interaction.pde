@@ -313,11 +313,11 @@ class Interaction {
   }
 
   String formatRaceTime(float seconds) {
-    int totalSeconds = max(0, floor(seconds));
-    int hours = totalSeconds / 3600;
-    int minutes = (totalSeconds / 60) % 60;
-    int wholeSeconds = totalSeconds % 60;
-    return nf(hours, 2) + ":" + nf(minutes, 2) + ":" + nf(wholeSeconds, 2);
+    int totalMilliseconds = max(0, floor(seconds * 1000.0));
+    int minutes = totalMilliseconds / 60000;
+    int wholeSeconds = (totalMilliseconds / 1000) % 60;
+    int milliseconds = totalMilliseconds % 1000;
+    return nf(minutes, 2) + ":" + nf(wholeSeconds, 2) + ":" + nf(milliseconds, 3);
   }
 
   void drawTachometer(State s, float cx, float cy, float r) {
