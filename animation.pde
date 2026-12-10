@@ -407,6 +407,9 @@ class Animation {
 
   void ensureUpcomingSpawns(State s) {
     while (nextHalteSeg <= s.passedSegments + VIEW_AHEAD_SEGS) {
+      while (isDepanPnjSegment(nextHalteSeg) || isPutCoveredSegment(nextHalteSeg)) {
+        nextHalteSeg++;
+      }
       for (int i = 0; i < MAX_SPAWN_SLOTS - 1; i++) {
         halteSegs[i] = halteSegs[i + 1];
       }
@@ -415,7 +418,7 @@ class Animation {
     }
 
     while (nextPenandaSeg <= s.passedSegments + VIEW_AHEAD_SEGS) {
-      if (isHalteSegment(nextPenandaSeg)) {
+      while (isHalteSegment(nextPenandaSeg) || isDepanPnjSegment(nextPenandaSeg) || isPutCoveredSegment(nextPenandaSeg)) {
         nextPenandaSeg++;
       }
       int idx = (int) random(s.JURUSAN_COUNT);
@@ -427,6 +430,21 @@ class Animation {
       penandaJurusan[MAX_SPAWN_SLOTS - 1] = idx;
       nextPenandaSeg += (long) random(PENANDA_MIN_SEG_GAP, PENANDA_MAX_SEG_GAP + 1);
     }
+  }
+
+  boolean isDepanPnjSegment(long seg) {
+    // Selalu muncul di 50 m pertama (segmen 5) dan setiap 1 km (100 segmen x 10 m)
+    return seg >= 5 && ((seg - 5) % 100 == 0);
+  }
+
+  boolean isPutSegment(long seg) {
+    // Muncul setiap 500 m (50 segmen x 10 m): 500 m, 1000 m, 1500 m, dst.
+    return seg >= 50 && (seg % 50 == 0);
+  }
+
+  boolean isPutCoveredSegment(long seg) {
+    // PUT.obj panjangnya 30 m (3 segmen: seg, seg+1, seg+2)
+    return isPutSegment(seg) || isPutSegment(seg - 1) || isPutSegment(seg - 2);
   }
 
   boolean isHalteSegment(long seg) {
