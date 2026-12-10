@@ -72,10 +72,4 @@ class State {
   float orbitX = -0.35;
   float orbitY = 0.55;
   float orbitZoom = 260;
-  
-  float padGasVal = 0;
-  float padBrakeVal = 0;
-  float padClutchVal = 0;
-  boolean gamepadConnected = false;
-  String gamepadName = "";
 }

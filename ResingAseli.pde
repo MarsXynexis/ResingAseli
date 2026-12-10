@@ -21,7 +21,6 @@ void setup() {
 
   shading.setupMaterials(geo, state);
   ui.setupAudio(this);
-  ui.setupGamepad(this, state);
 }
 
 void draw() {
@@ -62,15 +61,12 @@ void draw() {
 
   // 4. Audio & HUD 2D
   ui.updateSound(state);
-  
-  ui.updateGamepad(state, anim);
 
   camera();
   hint(DISABLE_DEPTH_TEST);
   ui.drawHUD(state);
   hint(ENABLE_DEPTH_TEST);
 }
-
 
 void keyPressed() {
   ui.onKeyPressed(state, anim);

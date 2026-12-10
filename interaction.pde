@@ -1,6 +1,3 @@
-import org.gamecontrolplus.*;
-import java.util.List;
-
 class Interaction {
   TriOsc engineDeep;
   SawOsc enginePrimary;
@@ -17,14 +14,6 @@ class Interaction {
   BandPass bovFilter;
   BandPass harshFilter;
   boolean soundReady = false;
-  
-  ControlIO controlIO;
-  ControlDevice gamepad;
-  ControlSlider padLX, padLY, padRX, padRY, padZ, padRZ;
-  ControlButton[] padBtns;
-  ControlHat padHat;
-  boolean[] prevPadBtns;
-  boolean prevHatUp = false, prevHatDown = false, prevHatLeft = false, prevHatRight = false;
 
   final float IDLE_RPM = 780;
   final float MAX_RPM = 7200;
@@ -174,123 +163,6 @@ class Interaction {
     }
   }
 
-  void setupGamepad(PApplet app, State s) {
-    try {
-      controlIO = ControlIO.getInstance(app);
-      List<ControlDevice> devices = controlIO.getDevices();
-      for (ControlDevice dev : devices) {
-        String type = dev.getTypeName().toLowerCase();
-        if (type.contains("gamepad") || type.contains("stick") || type.contains("controller")) {
-          if (dev.getNumberOfSliders() >= 4 && dev.getNumberOfButtons() >= 6) {
-            gamepad = dev;
-            break;
-          }
-        }
-      }
-
-      if (gamepad != null) {
-        gamepad.open();
-        s.gamepadConnected = true;
-        s.gamepadName = gamepad.getName();
-
-        for (int i = 0; i < gamepad.getNumberOfSliders(); i++) {
-          ControlSlider sl = gamepad.getSlider(i);
-          String name = sl.getName().toLowerCase();
-          if (name.equals("x") || name.contains("x axis")) padLX = sl;
-          else if (name.equals("y") || name.contains("y axis")) padLY = sl;
-          else if (name.equals("rx") || name.contains("x rotation")) padRX = sl;
-          else if (name.equals("ry") || name.contains("y rotation")) padRY = sl;
-          else if (name.equals("z") || name.contains("z axis")) padZ = sl;
-          else if (name.equals("rz") || name.contains("z rotation")) padRZ = sl;
-        }
-
-        int btnCount = gamepad.getNumberOfButtons();
-        padBtns = new ControlButton[btnCount];
-        prevPadBtns = new boolean[btnCount];
-        for (int i = 0; i < btnCount; i++) {
-          padBtns[i] = gamepad.getButton(i);
-        }
-
-        try {
-          padHat = gamepad.getHat(0);
-        } catch (Exception e) {
-          padHat = null;
-        }
-        println("Gamepad terhubung: " + s.gamepadName);
-      }
-    } catch (Throwable t) {
-      s.gamepadConnected = false;
-      println("Gamepad tidak terdeteksi: " + t.getMessage());
-    }
-  }
-
-  float applyDeadzone(float v, float dz) {
-    return (abs(v) < dz) ? 0.0 : constrain((abs(v) - dz) / (1.0 - dz), 0.0, 1.0) * (v < 0 ? -1.0 : 1.0);
-  }
-
-  boolean isPadBtnJustPressed(int idx) {
-    if (padBtns == null || idx < 0 || idx >= padBtns.length) return false;
-    boolean cur = padBtns[idx].pressed();
-    boolean just = cur && !prevPadBtns[idx];
-    prevPadBtns[idx] = cur;
-    return just;
-  }
-
-  void updateGamepad(State s, Animation anim) {
-    if (gamepad == null || !s.gamepadConnected) return;
-
-    // 1. Trigger Gas (RT) & Rem (LT)
-    float gas = 0.0, brake = 0.0;
-    if (padRZ != null && padZ != null) {
-      // Mode DirectInput / 6-axis terpisah
-      brake = constrain(applyDeadzone(padZ.getValue(), 0.06), 0.0, 1.0);
-      gas   = constrain(applyDeadzone(padRZ.getValue(), 0.06), 0.0, 1.0);
-    } else if (padZ != null) {
-      // Mode XInput Windows (Z Axis: LT positif, RT negatif)
-      float zVal = applyDeadzone(padZ.getValue(), 0.06);
-      if (zVal > 0) brake = zVal;
-      else if (zVal < 0) gas = -zVal;
-    }
-
-    // 2. Kopling: Analog Kiri tarik ke bawah (setengah kopling) atau tahan LB (100%)
-    float analogClutch = (padLY != null) ? constrain(applyDeadzone(padLY.getValue(), 0.12), 0.0, 1.0) : 0.0;
-    boolean lbHeld = (padBtns != null && padBtns.length > 4 && padBtns[4].pressed());
-    s.padGasVal = gas;
-    s.padBrakeVal = brake;
-    s.padClutchVal = lbHeld ? 1.0 : analogClutch;
-
-    // 3. Analog Kanan untuk Orbit Kamera
-    if (s.camMode == 1 && padRX != null && padRY != null) {
-      float rx = applyDeadzone(padRX.getValue(), 0.12);
-      float ry = applyDeadzone(padRY.getValue(), 0.12);
-      s.orbitY += rx * 0.035;
-      s.orbitX -= ry * 0.035;
-    }
-
-    // 4. Tombol Aksi (Edge-triggered agar tidak lompat gigi beruntun)
-    if (isPadBtnJustPressed(0)) anim.shiftGear(s, s.gear + 1, false);              // A: Naik Gigi
-    if (isPadBtnJustPressed(1)) anim.shiftGear(s, s.gear - 1, false);              // B: Turun Gigi
-    if (isPadBtnJustPressed(2)) anim.shiftGear(s, s.gear == -1 ? 1 : -1, false);   // X: Reverse
-    if (isPadBtnJustPressed(3)) anim.tryStartEngine(s);                            // Y: Starter
-    if (isPadBtnJustPressed(5)) {                                                  // RB: Auto Shift
-      s.autoShift = !s.autoShift;
-      anim.setStatus(s, s.autoShift ? "Mode Transmisi: AUTO SHIFT (Kopling Otomatis)" : "Mode Transmisi: MANUAL", 120);
-    }
-    if (isPadBtnJustPressed(6)) s.timeMode = (s.timeMode + 1) % 3;                 // Back: Waktu
-    if (isPadBtnJustPressed(7)) s.camMode = (s.camMode + 1) % 2;                   // Start: Kamera
-    if (isPadBtnJustPressed(8) || isPadBtnJustPressed(9)) s.headLightOn = !s.headLightOn; // L3/R3: Lampu
-
-    // 5. D-Pad (Hat)
-    if (padHat != null) {
-      boolean hUp = padHat.up(), hDown = padHat.down(), hLeft = padHat.left(), hRight = padHat.right();
-      if (hUp && !prevHatUp)       s.headLightOn = !s.headLightOn;
-      if (hDown && !prevHatDown)   anim.shiftGear(s, 0, false);
-      if (hRight && !prevHatRight) anim.shiftGear(s, s.gear + 1, false);
-      if (hLeft && !prevHatLeft)   anim.shiftGear(s, s.gear - 1, false);
-      prevHatUp = hUp; prevHatDown = hDown; prevHatLeft = hLeft; prevHatRight = hRight;
-    }
-  }
-  
   void applyCamera(State s) {
     applyCameraTo(g, s);
   }
@@ -381,8 +253,8 @@ class Interaction {
     float autoBtnY = pY - 42;
 
     drawHudButton(cX - 14, autoBtnY, 212, 28,
-    s.autoShift ? color(0, 155, 110) : color(45, 55, 70),
-    s.autoShift ? "TRANSMISI: AUTO [G]" : "TRANSMISI: MANUAL [G]");
+      s.autoShift ? color(0, 155, 110) : color(45, 55, 70),
+      s.autoShift ? "TRANSMISI: AUTO [G]" : "TRANSMISI: MANUAL [G]");
     noStroke();
     fill(14, 16, 20, 205);
     rect(cX - 14, pY - 8, 212, 120, 8);
