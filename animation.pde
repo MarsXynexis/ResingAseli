@@ -114,11 +114,11 @@ class Animation {
     s.kbBrakeRaw = s.isBrakePressed ? min(1.0, s.kbBrakeRaw + 0.11 * dtScale) : max(0.0, s.kbBrakeRaw - 0.14 * dtScale);
     s.kbClutchRaw = s.isClutchPressed ? min(1.0, s.kbClutchRaw + 0.25 * dtScale) : max(0.0, s.kbClutchRaw - 0.20 * dtScale);
 
-    s.rawGas = constrain(max(s.kbGasRaw, s.mouseGasVal), 0.0, 1.0);
+    s.rawGas = constrain(max(s.ctrl.gas, max(s.kbGasRaw, s.mouseGasVal)), 0.0, 1.0);
     s.gasPedal = pow(s.rawGas, 1.45);
-    s.brakePedal = constrain(max(s.kbBrakeRaw, s.mouseBrakeVal), 0.0, 1.0);
+    s.brakePedal = constrain(max(s.ctrl.brake, max(s.kbBrakeRaw, s.mouseBrakeVal)), 0.0, 1.0);
 
-    float manualClutch = constrain(max(s.kbClutchRaw, s.mouseClutchVal), 0.0, 1.0);
+    float manualClutch = constrain(max(s.ctrl.clutch, max(s.kbClutchRaw, s.mouseClutchVal)), 0.0, 1.0);
     float autoClutch = 0.0;
 
     // Kopling otomatis penuh saat mode Auto Shift aktif

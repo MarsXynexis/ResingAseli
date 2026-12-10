@@ -163,6 +163,67 @@ class Interaction {
     }
   }
 
+  void updateController(State s, Animation anim, float dt) {
+    float dtScale = constrain(dt * 60.0, 0.3, 2.5);
+    s.ctrl.poll();
+
+    if (s.ctrl.connected) {
+      if (s.ctrl.justPressed(ControllerState.BTN_RB) || s.ctrl.justPressed(ControllerState.BTN_Y) || s.ctrl.justPressed(ControllerState.BTN_DPAD_UP)) {
+        anim.shiftGear(s, s.gear + 1, false);
+      }
+      if (s.ctrl.justPressed(ControllerState.BTN_X) || s.ctrl.justPressed(ControllerState.BTN_DPAD_DOWN)) {
+        anim.shiftGear(s, s.gear - 1, false);
+      }
+      if (s.ctrl.justPressed(ControllerState.BTN_DPAD_LEFT) || s.ctrl.justPressed(ControllerState.BTN_L3)) {
+        anim.shiftGear(s, 0, false);
+      }
+      if (s.ctrl.justPressed(ControllerState.BTN_A)) {
+        anim.tryStartEngine(s);
+      }
+      if (s.ctrl.justPressed(ControllerState.BTN_BACK)) {
+        s.ctrl.clutchOnLT = !s.ctrl.clutchOnLT;
+        anim.setStatus(s, "Mode Controller: " + (s.ctrl.clutchOnLT ? "LT = Kopling, Stick Kiri = Rem" : "LT = Rem, Stick Kiri = Kopling"), 120);
+      }
+      if (s.ctrl.justPressed(ControllerState.BTN_START)) {
+        s.autoShift = !s.autoShift;
+        anim.setStatus(s, s.autoShift ? "Mode Transmisi: AUTO SHIFT (Kopling Otomatis)" : "Mode Transmisi: MANUAL", 120);
+      }
+      if (s.ctrl.justPressed(ControllerState.BTN_DPAD_RIGHT)) {
+        s.camMode = (s.camMode + 1) % 2;
+      }
+
+      if (s.camMode == 1 && (abs(s.ctrl.rx) > 0.01 || abs(s.ctrl.ry) > 0.01)) {
+        s.orbitY += s.ctrl.rx * 0.04 * dtScale;
+        s.orbitX = constrain(s.orbitX - s.ctrl.ry * 0.03 * dtScale, -1.25, 0.25);
+      }
+    }
+
+    updateControllerRumble(s);
+  }
+
+  void updateControllerRumble(State s) {
+    if (!s.ctrl.connected || !s.ctrl.isXInput) return;
+    float leftMotor = 0;
+    float rightMotor = 0;
+    if (s.joltTimer > 0) {
+      leftMotor = max(leftMotor, (s.joltTimer / 22.0) * s.joltStrength);
+      rightMotor = max(rightMotor, 0.5 * s.joltStrength);
+    }
+    if (s.chatterIntensity > 0) {
+      float pulse = 0.5 + 0.5 * sin(frameCount * 0.8);
+      leftMotor = max(leftMotor, s.chatterIntensity * 0.55 * pulse);
+      rightMotor = max(rightMotor, s.chatterIntensity * 0.35);
+    }
+    if (s.overRevIntensity > 0) {
+      rightMotor = max(rightMotor, 0.35 + s.overRevIntensity * 0.55);
+    }
+    if (s.wheelspinActive) {
+      leftMotor = max(leftMotor, 0.35);
+      rightMotor = max(rightMotor, 0.45);
+    }
+    s.ctrl.setRumble(leftMotor, rightMotor);
+  }
+
   void applyCamera(State s) {
     applyCameraTo(g, s);
   }
@@ -251,6 +312,11 @@ class Interaction {
     float gX = getGasBarX();
     float pY = getPedalY();
     float autoBtnY = pY - 42;
+
+    fill(s.ctrl.connected ? color(0, 230, 145) : color(180));
+    textAlign(CENTER, BOTTOM);
+    textSize(11);
+    text("Input: " + s.ctrl.deviceLabel, cX + 92, autoBtnY - 6);
 
     drawHudButton(cX - 14, autoBtnY, 212, 28,
       s.autoShift ? color(0, 155, 110) : color(45, 55, 70),
@@ -507,6 +573,10 @@ class Interaction {
     if (key == 'n' || key == 'N') s.timeMode = (s.timeMode + 1) % 3;
     if (key == 'l' || key == 'L') s.headLightOn = !s.headLightOn;
     if (key == 'v' || key == 'V') s.camMode = (s.camMode + 1) % 2;
+    if (key == 'k' || key == 'K') {
+      s.ctrl.clutchOnLT = !s.ctrl.clutchOnLT;
+      anim.setStatus(s, "Mode Controller: " + (s.ctrl.clutchOnLT ? "LT = Kopling, Stick Kiri = Rem" : "LT = Rem, Stick Kiri = Kopling"), 120);
+    }
   }
 
   void onKeyReleased(State s) {

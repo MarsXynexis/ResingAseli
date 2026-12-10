@@ -28,7 +28,8 @@ void draw() {
   float dt = constrain((now - lastTime) / 1000.0, 0.001, 0.1);
   lastTime = now;
 
-  // 1. Update fisika, rotasi roda, & spawning segmen jalan
+  // 1. Update input controller, fisika, rotasi roda, & spawning segmen jalan
+  ui.updateController(state, anim, dt);
   anim.update(state, dt);
 
   // 2. Pass 1: Render Shadow Map & Planar Reflection
@@ -90,4 +91,11 @@ void mouseReleased() {
 
 void mouseWheel(MouseEvent event) {
   ui.onMouseWheel(state, event.getCount());
+}
+
+void exit() {
+  if (state != null && state.ctrl != null) {
+    state.ctrl.stopRumble();
+  }
+  super.exit();
 }

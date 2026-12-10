@@ -1,4 +1,6 @@
 class State {
+  ControllerState ctrl = new ControllerState();
+
   // Fisika & Mesin
   float speed = 0;
   float speedKmh = 0;
