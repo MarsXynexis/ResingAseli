@@ -262,9 +262,9 @@ class Shading {
   void beginScene(State s, int objectType) {
     PVector sunView  = toViewDir(getSunDirection(s));
     PVector upView   = toViewDir(new PVector(0, -1, 0));
-    PVector headPos  = toViewPos(new PVector(0, -14, -48));
+    PVector headPos  = toViewPos(new PVector(25, -14, -48));
     PVector headDir  = toViewDir(new PVector(0, 0.16, -1));
-    PVector tailPos  = toViewPos(new PVector(0, -14, 48));
+    PVector tailPos  = toViewPos(new PVector(25, -14, 48));
 
     sceneShader.set("uShadowMap", shadowMap);
     sceneShader.set("uInvView", invViewMat);
