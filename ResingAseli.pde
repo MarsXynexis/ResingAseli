@@ -28,8 +28,15 @@ void draw() {
   float dt = constrain((now - lastTime) / 1000.0, 0.001, 0.1);
   lastTime = now;
 
-  // 1. Update fisika, rotasi roda, & spawning segmen jalan
-  anim.update(state, dt);
+  ui.updateRaceCountdownBeep(dt);
+
+  // 1. Update race countdown or vehicle physics
+  if (state.isRaceCountdown) {
+    anim.update(state, dt);
+    ui.updateRaceCountdown(state, dt);
+  } else if (!state.raceFailed) {
+    anim.update(state, dt);
+  }
 
   // 2. Pass 1: Render Shadow Map & Planar Reflection
   shading.renderShadowMap(state, geo, anim);
@@ -62,6 +69,16 @@ void draw() {
   // 4. Audio & HUD 2D
   ui.updateSound(state);
 
+  // 5. Race Mode Finish Line Check
+
+  
+
+  if (state.isRaceMode) {
+    ui.updateRace(state, dt, geo.UNITS_PER_METER);
+  }
+
+
+  // 6. Render HUD 2D + camera
   camera();
   hint(DISABLE_DEPTH_TEST);
   ui.drawHUD(state);

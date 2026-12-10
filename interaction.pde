@@ -2,6 +2,7 @@ class Interaction {
   TriOsc engineDeep;
   SawOsc enginePrimary;
   SinOsc turboWhistle;
+  SinOsc raceCountdownBeep;
   SqrOsc engineHarsh;
   PinkNoise exhaustBass;
   WhiteNoise bovNoise;
@@ -14,11 +15,14 @@ class Interaction {
   BandPass bovFilter;
   BandPass harshFilter;
   boolean soundReady = false;
+  float raceCountdownBeepSeconds = 0;
+  int lastRaceCountdownNumber = -1;
 
   final float IDLE_RPM = 780;
   final float MAX_RPM = 7200;
   final float FINAL_DRIVE = 3.27;
   final float[] GEAR_RATIOS = {0.0, 3.83, 2.36, 1.69, 1.31, 1.00, 0.79};
+
 
   final float PEDAL_W = 50;
   final float PEDAL_H = 82;
@@ -28,6 +32,7 @@ class Interaction {
       engineDeep = new TriOsc(app);
       enginePrimary = new SawOsc(app);
       turboWhistle = new SinOsc(app);
+      raceCountdownBeep = new SinOsc(app);
       engineHarsh = new SqrOsc(app);
       exhaustBass = new PinkNoise(app);
       bovNoise = new WhiteNoise(app);
@@ -43,6 +48,8 @@ class Interaction {
       engineDeep.play();
       enginePrimary.play();
       turboWhistle.play();
+      raceCountdownBeep.play();
+      raceCountdownBeep.amp(0);
       engineHarsh.play();
       exhaustBass.play();
       bovNoise.play();
@@ -205,7 +212,11 @@ class Interaction {
     float cx = width / 2.0;
 
     // 1. Takometer Analog (Pojok Kiri Bawah)
-    drawTachometer(s, 110, height - 104, 82);
+    float tachCx = 110;
+    float tachCy = height - 104;
+    float tachRadius = 82;
+    drawTachometer(s, tachCx, tachCy, tachRadius);
+    drawRaceTimer(s, tachCx, tachCy, tachRadius);
 
     // 2. Banner Status Dinamis (Tengah Bawah, di atas Panduan Kontrol)
     if (s.statusMsgTimer > 0 && s.statusMsg != null && s.statusMsg.length() > 0) {
@@ -280,6 +291,33 @@ class Interaction {
     textAlign(CENTER, CENTER);
     textSize(11.5);
     text(label, x + w / 2.0, y + h / 2.0);
+  }
+
+  void drawRaceTimer(State s, float tachCx, float tachCy, float tachRadius) {
+    float panelW = tachRadius * 2.15;
+    float panelH = 34;
+    float cx = tachCx;
+    float cy = tachCy - panelW / 2.0 - panelH / 2.0 - 8;
+    rectMode(CENTER);
+    noStroke();
+    fill(14, 16, 20, 225);
+    rect(cx, cy, panelW, panelH, 8);
+
+    textAlign(CENTER, CENTER);
+    textSize(17);
+    fill(s.hasRaceResult ? color(0, 235, 165) : color(255));
+    float displayTime = s.hasRaceResult ? s.raceResultSeconds :
+      (s.isRaceMode ? s.raceTimeSeconds : 0);
+    text(formatRaceTime(displayTime), cx, cy);
+    rectMode(CORNER);
+  }
+
+  String formatRaceTime(float seconds) {
+    int totalSeconds = max(0, floor(seconds));
+    int hours = totalSeconds / 3600;
+    int minutes = (totalSeconds / 60) % 60;
+    int wholeSeconds = totalSeconds % 60;
+    return nf(hours, 2) + ":" + nf(minutes, 2) + ":" + nf(wholeSeconds, 2);
   }
 
   void drawTachometer(State s, float cx, float cy, float r) {
@@ -382,7 +420,7 @@ class Interaction {
     text(gStr, cx, cy + 20);
 
     fill(170);
-    textSize(10);
+    textSize(12);
     text(int(s.speedKmh) + " km/h", cx, cy + 38);
   }
 
@@ -426,6 +464,100 @@ class Interaction {
     if (s.activeGuiPedal == 1) s.mouseClutchVal = val;
     else if (s.activeGuiPedal == 2) s.mouseBrakeVal = val;
     else if (s.activeGuiPedal == 3) s.mouseGasVal = val;
+  }
+
+  void setupRace(State s) {
+    s.isRaceMode = false;
+    s.isRaceCountdown = true;
+    s.raceFailed = false;
+    s.raceCountdownSeconds = 3.0;
+    s.raceDistanceMeters = 0;
+    s.raceTimeSeconds = 0;
+    s.raceResultSeconds = 0;
+    s.hasRaceResult = false;
+    s.wheelRPM = 0;
+    s.speedKmh = 0;
+    s.speed = 0;
+    s.gear = 0;
+    s.isReverseGear = false;
+    s.motionDirection = 1;
+
+    lastRaceCountdownNumber = -1;
+    s.statusMsg = "3";
+    s.statusMsgTimer = 180;
+  }
+
+  void updateRaceCountdown(State s, float dt) {
+    if (!s.isRaceCountdown) return;
+
+    if (s.wheelRPM > 5.0) {
+      s.isRaceCountdown = false;
+      s.isRaceMode = false;
+      s.raceFailed = true;
+      s.statusMsg = "GAGAL! False start - tekan R untuk ulang";
+      s.statusMsgTimer = 240;
+      s.wheelRPM = 0;
+      s.speedKmh = 0;
+      s.speed = 0;
+      playRaceFalseStartBeep();
+      return;
+    }
+
+    s.raceCountdownSeconds = max(0, s.raceCountdownSeconds - dt);
+    if (s.raceCountdownSeconds == 0) {
+      s.isRaceCountdown = false;
+      s.isRaceMode = true;
+      s.raceTimeSeconds = 0;
+      s.statusMsg = "GO!";
+      s.statusMsgTimer = 60;
+      playRaceCountdownBeep(true);
+      return;
+    }
+
+    int countdownNumber = ceil(s.raceCountdownSeconds);
+    s.statusMsg = str(countdownNumber);
+    s.statusMsgTimer = 60;
+    if (countdownNumber != lastRaceCountdownNumber) {
+      lastRaceCountdownNumber = countdownNumber;
+      playRaceCountdownBeep(false);
+    }
+  }
+
+  void updateRaceCountdownBeep(float dt) {
+    if (raceCountdownBeepSeconds <= 0 || !soundReady) return;
+    raceCountdownBeepSeconds = max(0, raceCountdownBeepSeconds - dt);
+    if (raceCountdownBeepSeconds == 0) {
+      raceCountdownBeep.amp(0);
+    }
+  }
+
+  void playRaceCountdownBeep(boolean startBeep) {
+    if (!soundReady) return;
+    raceCountdownBeep.freq(startBeep ? 880 : 660);
+    raceCountdownBeep.amp(startBeep ? 0.3 : 0.2);
+    raceCountdownBeepSeconds = 0.16;
+  }
+
+  void playRaceFalseStartBeep() {
+    if (!soundReady) return;
+    raceCountdownBeep.freq(220);
+    raceCountdownBeep.amp(0.3);
+    raceCountdownBeepSeconds = 0.45;
+  }
+
+  void updateRace(State s, float dt, float unitsPerMeter) {
+    s.raceTimeSeconds += dt;
+    if (s.speed > 0 && s.raceDistanceMeters < 500.0) {
+      s.raceDistanceMeters += s.speed * dt / unitsPerMeter;
+    }
+    if (s.raceDistanceMeters >= 500.0) {
+      s.raceDistanceMeters = 500.0;
+      s.raceResultSeconds = s.raceTimeSeconds;
+      s.hasRaceResult = true;
+      s.isRaceMode = false;
+      s.statusMsg = "Finish Line Tercapai!";
+      s.statusMsgTimer = 180;
+    }
   }
 
   void onMousePressed(State s, Animation anim) {
@@ -496,7 +628,7 @@ class Interaction {
     if (key == 'f' || key == 'F' || key == ENTER || key == RETURN) anim.tryStartEngine(s);
     if (key == 'e' || key == 'E') anim.shiftGear(s, s.gear + 1, false);
     if (key == 'q' || key == 'Q') anim.shiftGear(s, s.gear - 1, false);
-    if (key == 'r' || key == 'R') anim.shiftGear(s, s.gear == -1 ? 1 : -1, false);
+    if (key == 'r' || key == 'R') setupRace(s);
     if (key >= '0' && key <= '6') anim.shiftGear(s, key - '0', false);
 
     if (key == 'g' || key == 'G') {

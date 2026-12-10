@@ -19,6 +19,7 @@ class State {
   boolean isBrakePressed = false;
   boolean isClutchPressed = false;
   boolean isReverseGear = false;
+  int motionDirection = 1;
 
   float kbGasRaw = 0;
   float kbBrakeRaw = 0;
@@ -28,6 +29,15 @@ class State {
   float mouseClutchVal = 0;
   float mouseBrakeVal = 0;
   float mouseGasVal = 0;
+
+  boolean isRaceMode = false;
+  boolean isRaceCountdown = false;
+  boolean raceFailed = false;
+  float raceCountdownSeconds = 0;
+  float raceDistanceMeters = 0;
+  float raceTimeSeconds = 0;
+  float raceResultSeconds = 0;
+  boolean hasRaceResult = false;
 
   // Transmisi & Status Kopling (0 = Netral, 1-6 = Gigi, -1 = Reverse)
   int gear = 0;

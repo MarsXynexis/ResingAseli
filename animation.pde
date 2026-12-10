@@ -12,6 +12,7 @@ class Animation {
   final float STALL_RPM = 460;
   final float FINAL_DRIVE = 3.27;
   final float KMH_PER_WHEEL_RPM = 0.116867;
+  final float DIRECTION_CHANGE_STOP_RPM = 5.0;
   final float[] GEAR_RATIOS = {0.0, 3.83, 2.36, 1.69, 1.31, 1.00, 0.79};
   final float REVERSE_RATIO = 3.55;
 
@@ -76,6 +77,12 @@ class Animation {
     newGear = constrain(newGear, -1, 6);
     if (newGear == s.gear) return;
 
+    int requestedDirection = (newGear == -1) ? -1 : 1;
+    if (newGear != 0 && requestedDirection != s.motionDirection && s.wheelRPM > DIRECTION_CHANGE_STOP_RPM) {
+      setStatus(s, "Berhenti sebelum pindah antara gigi maju dan reverse", 120);
+      return;
+    }
+
     if (newGear != 0 && !bypassClutch && !s.autoShift && (s.clutchPedal * 100.0) < 65.0) {
       if (s.engineRunning) {
         triggerStall(s, "STALL NGEJEGLEK! Ganti gigi wajib injak kopling!", 1.0);
@@ -89,6 +96,9 @@ class Animation {
 
     s.gear = newGear;
     s.isReverseGear = (s.gear == -1);
+    if (newGear != 0) {
+      s.motionDirection = requestedDirection;
+    }
   }
 
   float computeTorque(float rpm, float gas, float boost) {
@@ -378,7 +388,7 @@ class Animation {
     }
 
     s.speedKmh = s.wheelRPM * KMH_PER_WHEEL_RPM;
-    float dir = (s.gear == -1) ? -1.0 : 1.0;
+    float dir = s.motionDirection;
     // Konversi km/h ke unit dunia ResingAseli (1 meter = 20 unit -> 1 km/h = 20 / 3.6 unit/s)
     s.speed = dir * s.speedKmh * (20.0 / 3.6);
 
