@@ -1,3 +1,4 @@
+// Fragment shader Skyline: menerapkan warna atmosferik, lampu jendela kota malam, dan kabut horizon
 #ifdef GL_ES
 precision mediump float;
 #endif
@@ -9,12 +10,14 @@ varying vec4 vertColor;
 varying vec4 vertTexCoord;
 varying vec3 vViewPos;
 
+// Nilai acak deterministik untuk variasi nyala jendela gedung
 float hash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 78.233))) * 43758.5453);
 }
 
 void main() {
   vec4 texel = texture2D(texture, vertTexCoord.st);
+  // Buang piksel transparan agar langit di belakang siluet gedung tetap terlihat
   if (texel.a < 0.15) {
     discard;
   }
@@ -22,6 +25,7 @@ void main() {
   vec3 baseCol;
   vec3 fogCol;
 
+  // Warna dasar siluet gedung dan kabut horizon sesuai mode waktu
   if (uTimeMode == 0) {
     baseCol = mix(vec3(0.30, 0.40, 0.54), texel.rgb * vec3(0.52, 0.62, 0.76), 0.40);
     fogCol  = vec3(0.68, 0.84, 0.96);
@@ -55,6 +59,7 @@ void main() {
     col += winCol * lit * 0.75;
   }
 
+  // Aerial perspective: memudarkan siluet gedung ke warna kabut sesuai jarak pandang
   float dist = length(vViewPos);
   float fogFactor = clamp(1.0 - exp(-dist * 0.00010), 0.0, 0.38);
   float horizonBlend = smoothstep(0.65, 0.98, vertTexCoord.t) * 0.22;

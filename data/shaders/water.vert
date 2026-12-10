@@ -1,3 +1,4 @@
+// Vertex shader Air: meneruskan posisi world space (untuk pola riak) dan view space (untuk refleksi & kabut)
 uniform mat4 transform;
 uniform mat4 modelview;
 

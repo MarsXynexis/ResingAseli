@@ -1,17 +1,18 @@
+// Fragment shader Scene Utama: pencahayaan Blinn-Phong + Hemisphere, PCF soft shadow, Contact AO, dan lampu mobil
 #ifdef GL_ES
 precision mediump float;
 #endif
 
-uniform sampler2D uShadowMap;
+uniform sampler2D uShadowMap; // Peta kedalaman bayangan 16-bit RG
 uniform int uTimeMode;        // 0 = Daylight, 1 = Sunset, 2 = Night
-uniform int uObjectType;      // 0 = Road/Env, 1 = Car
-uniform int uHeadlightOn;     // 0 / 1
-uniform int uBraking;         // 0 / 1
-uniform vec3 uSunDirView;
-uniform vec3 uUpDirView;
-uniform vec3 uHeadPosView;
-uniform vec3 uHeadDirView;
-uniform vec3 uTailPosView;
+uniform int uObjectType;      // 0 = Jalan/Rumput/Halte, 1 = Mobil AE86
+uniform int uHeadlightOn;     // Status lampu depan (0 = OFF, 1 = ON)
+uniform int uBraking;         // Status pengereman (0 = tidak, 1 = mengerem)
+uniform vec3 uSunDirView;     // Arah matahari/bulan (view space)
+uniform vec3 uUpDirView;      // Arah atas dunia (view space)
+uniform vec3 uHeadPosView;    // Posisi titik tengah lampu depan mobil (view space)
+uniform vec3 uHeadDirView;    // Arah sorot lampu depan mobil (view space)
+uniform vec3 uTailPosView;    // Posisi titik tengah lampu belakang mobil (view space)
 
 varying vec4 vertColor;
 varying vec3 vViewPos;
@@ -20,10 +21,12 @@ varying vec3 vLocalPos;
 varying vec3 vWorldPos;
 varying vec4 vShadowCoord;
 
+// Menghasilkan nilai acak deterministik (0..1) untuk tekstur prosedural aspal dan rumput
 float hash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
 }
 
+// Value noise 2D untuk detail permukaan aspal dan rumput
 float noise(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
@@ -35,19 +38,22 @@ float noise(vec2 p) {
   );
 }
 
+// Mengurai nilai kedalaman 16-bit dari kanal R dan G pada shadowMap
 float unpackDepth(vec2 rg) {
   return rg.x + rg.y / 255.0;
 }
 
+// Menghitung faktor bayangan halus menggunakan Percentage-Closer Filtering (PCF 3x3)
 float computeSoftShadow(vec3 N, vec3 L) {
   vec3 proj = vShadowCoord.xyz / vShadowCoord.w;
-  proj = proj * 0.5 + 0.5;
+  proj = proj * 0.5 + 0.5; // Konversi NDC (-1..1) ke koordinat UV (0..1)
 
   if (proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0 || proj.z > 1.0) {
     return 1.0;
   }
 
   float NdotL = max(dot(N, L), 0.0);
+  // Bias adaptif terhadap sudut permukaan untuk mencegah shadow acne
   float bias = max(0.0040 * (1.0 - NdotL), 0.0014);
   float texelSize = 1.0 / 1024.0;
 
@@ -62,6 +68,7 @@ float computeSoftShadow(vec3 N, vec3 L) {
   return shadow / 9.0;
 }
 
+// Menghitung kontribusi sorot lampu depan (spotlight cone + atenuasi jarak + specular)
 vec3 calcHeadlight(vec3 lightPos, vec3 lightDir, vec3 N, vec3 V, vec3 albedo, float specStrength, float lightBoost) {
   vec3 toFrag = vViewPos - lightPos;
   float distH = length(toFrag);
@@ -91,6 +98,7 @@ void main() {
   vec3 groundAmb;
   vec3 fogCol;
 
+  // Menentukan palet cahaya matahari, ambient langit/tanah, dan kabut sesuai mode waktu
   if (uTimeMode == 0) {
     sunCol    = vec3(1.00, 0.96, 0.88);
     skyAmb    = vec3(0.50, 0.62, 0.80);
@@ -113,9 +121,10 @@ void main() {
   float fresnelStrength = 0.15;
   vec3 emissive = vec3(0.0);
 
+  // Pengaturan parameter material berdasarkan jenis objek (mobil vs lingkungan)
  if (uObjectType == 1) {
     float maxA = max(albedo.r, max(albedo.g, albedo.b));
-    bool isTireRubber = (maxA < 0.14);
+    bool isTireRubber = (maxA < 0.14); // Deteksi material karet ban berwarna gelap
 
     if (isTireRubber) {
       roughness = 0.88;
@@ -127,6 +136,7 @@ void main() {
       fresnelStrength = 0.55;
     }
 
+    // Lensa lampu depan menyala (emissive) saat headlight aktif
     bool isHeadlightLens = (albedo.r > 0.98 && albedo.g > 0.96 && albedo.b > 0.85 && albedo.b < 0.92);
     if (isHeadlightLens && uHeadlightOn == 1) {
       emissive = vec3(1.0, 0.95, 0.82) * 2.4;
@@ -150,6 +160,7 @@ void main() {
       emissive = vec3(1.0, 0.12, 0.08) * intensity;
     }
   } else {
+    // Klasifikasi material lingkungan dari warna vertex: aspal vs rumput
     float maxC = max(albedo.r, max(albedo.g, albedo.b));
     float minC = min(albedo.r, min(albedo.g, albedo.b));
     bool isAsphalt = (maxC < 0.46 && (maxC - minC) < 0.09);
@@ -176,10 +187,12 @@ void main() {
     }
   }
 
+  // Perhitungan bayangan halus (soft shadow)
   float shadowFactor = computeSoftShadow(N, L);
   float shadowMin = (uTimeMode == 2) ? 0.55 : 0.22;
   float litFactor = mix(shadowMin, 1.0, shadowFactor);
 
+  // Ambient Occlusion analitik (contact shadow) di aspal tepat di bawah kolong mobil
   float ao = 1.0;
   if (uObjectType == 0 && abs(vWorldPos.y) < 3.0) {
     vec2 dCar = vec2(vWorldPos.x / 27.0, vWorldPos.z / 58.0);
@@ -187,6 +200,7 @@ void main() {
     ao = mix(0.25, 1.0, softCarAO);
   }
 
+  // Komponen pencahayaan: Hemisphere Ambient + Diffuse + Blinn-Phong Specular + Fresnel + Emissive
   float hemi = dot(N, UP) * 0.5 + 0.5;
   vec3 ambient = mix(groundAmb, skyAmb, hemi) * albedo * ao;
 
@@ -203,6 +217,7 @@ void main() {
 
   vec3 col = ambient + diffuse + specular + fresnelCol + emissive;
 
+  // Sorot dua lampu depan (kiri & kanan) ke permukaan jalan
   if (uHeadlightOn == 1 && uObjectType == 0) {
     vec3 headDir = normalize(uHeadDirView);
     vec3 rightDir = normalize(cross(headDir, UP));
@@ -216,6 +231,7 @@ void main() {
     col += calcHeadlight(rightHeadPos, headDir, N, V, albedo, specStrength, lightBoost);
   }
 
+  // Pantulan cahaya merah lampu belakang ke permukaan aspal saat malam atau pengereman
   if (uObjectType == 0 && (uTimeMode == 2 || uBraking == 1)) {
     vec3 toTail = uTailPosView - vViewPos;
     float distT = length(toTail);
