@@ -181,9 +181,9 @@ class Interaction {
     }
 
     if (s.camMode == 0) {
-      pg.camera(shakeX + 30, -82 + shakeY, 165, 0, -18, -180, 0, 1, 0);
+      pg.camera(shakeX, -82 + shakeY, 165, 0, -18, -180, 0, 1, 0);
     } else {
-      pg.camera(shakeX + 30, shakeY, s.orbitZoom, 0, 0, 0, 0, 1, 0);
+      pg.camera(shakeX, shakeY, s.orbitZoom, 0, 0, 0, 0, 1, 0);
       pg.rotateX(s.orbitX);
       pg.rotateY(s.orbitY);
     }
